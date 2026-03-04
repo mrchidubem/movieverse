@@ -6,7 +6,10 @@ const BackToTop = () => {
 
   useEffect(() => {
     const handleScroll = () => {
-      setIsVisible(window.scrollY > 300);
+      const show = window.scrollY > 300;
+      // don't show when we've scrolled to the very bottom (avoid floating over footer)
+      const nearBottom = window.innerHeight + window.scrollY >= document.body.offsetHeight - 100;
+      setIsVisible(show && !nearBottom);
     };
     window.addEventListener('scroll', handleScroll);
     return () => window.removeEventListener('scroll', handleScroll);

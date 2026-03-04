@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { FaChevronLeft, FaChevronRight, FaStar, FaPlay, FaInfo } from 'react-icons/fa';
+import { FaChevronLeft, FaChevronRight, FaChevronDown, FaStar, FaPlay, FaInfo } from 'react-icons/fa';
 import { getTrending, getImageUrl } from '../services/tmdbApi';
 import Loader from './Loader';
 
@@ -190,7 +190,7 @@ const TrendingSlider = () => {
 
                     <h2 className="mb-2 text-2xl font-bold text-white sm:text-3xl md:text-4xl lg:text-5xl">{movie.title}</h2>
 
-                    <p className="mb-4 text-xs text-gray-300 line-clamp-2 sm:text-sm md:text-base md:line-clamp-3 lg:w-3/4">{movie.overview}</p>
+                    <p className="mb-4 text-xs text-gray-300 sm:text-sm md:text-base lg:w-3/4">{movie.overview}</p>
 
                     <div className="mt-4 flex flex-wrap gap-3">
                       <Link to={`/movie/${movie.id}#watch`} className="flex items-center rounded-full bg-secondary px-4 py-2 text-sm font-semibold text-white transition-transform hover:scale-105 hover:bg-opacity-90">
@@ -208,6 +208,15 @@ const TrendingSlider = () => {
             </div>
         ))}
       </div>
+
+      {/* Down arrow hint */}
+      <button
+        onClick={() => window.scrollTo({ top: window.innerHeight, behavior: 'smooth' })}
+        className="absolute bottom-4 left-1/2 z-10 -translate-x-1/2 text-white animate-bounce md:hidden"
+        aria-label="Scroll down"
+      >
+        <FaChevronDown size={24} />
+      </button>
 
       {/* Dots indicator */}
       <div className="absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 space-x-2">

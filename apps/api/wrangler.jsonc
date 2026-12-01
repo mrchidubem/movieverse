@@ -1,0 +1,27 @@
+{
+  // MovieVerse 2.0 on Cloudflare Workers: Unified SPA + Hono Edge API + D1 SQLite.
+  "name": "movieverse",
+  "account_id": "55944c4c30368e3f8622f9aead13c421",
+  "main": "src/worker.ts",
+  "compatibility_date": "2025-03-01",
+  "assets": {
+    "directory": "../web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/health", "/openapi.json"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "movieverse-db",
+      "database_id": "d8c051e4-d215-4787-b774-88b3ed6669b4"
+    }
+  ],
+  "observability": {
+    "enabled": true
+  },
+  "vars": {
+    "NODE_ENV": "production",
+    "APP_ORIGIN": "https://movieverse.josephokafor.workers.dev"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "movieverse",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "dev:api": "npm run dev -w @movieverse/api",
+    "dev:web": "npm run dev -w @movieverse/web",
+    "build": "npm run build -w @movieverse/web",
+    "typecheck": "npm run typecheck -w @movieverse/shared && npm run typecheck -w @movieverse/api && npm run typecheck -w @movieverse/web",
+    "test": "npm test -w @movieverse/api",
+    "deploy": "npm run build -w @movieverse/web && npx --prefix apps/api wrangler deploy"
+  }
+}

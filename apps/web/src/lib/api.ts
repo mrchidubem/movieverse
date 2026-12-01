@@ -1,0 +1,309 @@
+import type {
+  DiaryCreateInput,
+  DiscoverQuery,
+  EditorialCollection,
+  FavoriteUpsertInput,
+  ListAddItemInput,
+  ListCreateInput,
+  MovieDetail,
+  MovieSummary,
+  ProfileUpdateInput,
+  ReviewUpsertInput,
+  TasteRecommendation,
+  UserPublic,
+  WatchlistUpsertInput,
+} from "@movieverse/shared";
+
+let csrfTokenCache: string | null = null;
+
+export function setCsrfToken(token: string | null) {
+  csrfTokenCache = token;
+}
+
+export class ApiClientError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+    message: string
+  ) {
+    super(message);
+  }
+}
+
+export async function apiFetch<T>(
+  path: string,
+  init: RequestInit = {}
+): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (init.body && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  if (csrfTokenCache && init.method && init.method !== "GET") {
+    headers.set("X-CSRF-Token", csrfTokenCache);
+  }
+
+  const res = await fetch(path, {
+    ...init,
+    credentials: "include",
+    headers,
+  });
+
+  const data = await res.json().catch(() => null);
+  if (!res.ok || (data && data.ok === false)) {
+    throw new ApiClientError(
+      res.status,
+      data?.error?.code || `HTTP_${res.status}`,
+      data?.error?.message || `Request failed (${res.status})`
+    );
+  }
+  return data as T;
+}
+
+export function tmdbImg(
+  path: string | null | undefined,
+  size: "w185" | "w342" | "w500" | "w780" | "w1280" = "w500"
+): string | null {
+  if (!path) return null;
+  return `https://image.tmdb.org/t/p/${size}${path}`;
+}
+
+export function formatStars(ratingHalf: number | null | undefined): string {
+  if (!ratingHalf) return "";
+  return `${(ratingHalf / 2).toFixed(ratingHalf % 2 === 0 ? 1 : 1)} ★`;
+}
+
+export function formatRuntime(mins: number | null | undefined): string {
+  if (!mins || mins <= 0) return "";
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
+
+/* ---------- Typed Domain Endpoints ---------- */
+export const api = {
+  me: () =>
+    apiFetch<{ ok: true; user: UserPublic | null; csrfToken: string | null; viewerRegion: string }>(
+      "/api/v1/auth/me"
+    ),
+  login: (body: { email: string; password: string }) =>
+    apiFetch<{ ok: true; user: UserPublic; csrfToken: string }>("/api/v1/auth/login", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  register: (body: { name: string; email: string; password: string; region?: string }) =>
+    apiFetch<{ ok: true; user: UserPublic; csrfToken: string }>("/api/v1/auth/register", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  launchDemo: () =>
+    apiFetch<{ ok: true; user: UserPublic; csrfToken: string }>("/api/v1/auth/demo", {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+  logout: () =>
+    apiFetch<{ ok: true }>("/api/v1/auth/logout", {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+  updateProfile: (body: ProfileUpdateInput) =>
+    apiFetch<{ ok: true; user: UserPublic }>("/api/v1/auth/profile", {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+  homeFeed: (region?: string) =>
+    apiFetch<{
+      ok: true;
+      region: string;
+      source: string;
+      spotlight: MovieSummary[];
+      trending: MovieSummary[];
+      nowPlaying: MovieSummary[];
+      topRated: MovieSummary[];
+      upcoming: MovieSummary[];
+      collections: EditorialCollection[];
+    }>(`/api/v1/catalog/home${region ? `?region=${encodeURIComponent(region)}` : ""}`),
+  discover: (params: Partial<DiscoverQuery>) => {
+    const sp = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) {
+      if (v !== undefined && v !== null && v !== "") sp.set(k, String(v));
+    }
+    return apiFetch<{
+      ok: true;
+      results: MovieSummary[];
+      page: number;
+      totalPages: number;
+      totalResults: number;
+      source: string;
+    }>(`/api/v1/catalog/discover?${sp.toString()}`);
+  },
+  collections: () =>
+    apiFetch<{ ok: true; collections: EditorialCollection[] }>("/api/v1/catalog/collections"),
+  calendar: (region?: string) =>
+    apiFetch<{ ok: true; region: string; releases: MovieSummary[]; source: string }>(
+      `/api/v1/catalog/calendar${region ? `?region=${encodeURIComponent(region)}` : ""}`
+    ),
+  movieDetail: (id: number, region?: string) =>
+    apiFetch<{
+      ok: true;
+      movie: MovieDetail;
+      reviews: {
+        id: string;
+        userId: string;
+        authorName: string;
+        authorHandle: string;
+        movieId: number;
+        ratingHalf: number;
+        headline: string;
+        body: string;
+        containsSpoilers: boolean;
+        helpfulCount: number;
+        createdAt: string;
+      }[];
+      source: string;
+    }>(`/api/v1/catalog/movies/${id}${region ? `?region=${encodeURIComponent(region)}` : ""}`),
+  libraryStatus: () =>
+    apiFetch<{
+      ok: true;
+      watchlistIds: number[];
+      favoriteIds: number[];
+      diaryRatings: Record<string, number | null>;
+    }>("/api/v1/library/status"),
+  watchlist: () =>
+    apiFetch<{
+      ok: true;
+      items: (WatchlistUpsertInput & { createdAt: string })[];
+    }>("/api/v1/library/watchlist"),
+  addWatchlist: (body: WatchlistUpsertInput) =>
+    apiFetch<{ ok: true }>("/api/v1/library/watchlist", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  removeWatchlist: (movieId: number) =>
+    apiFetch<{ ok: true }>(`/api/v1/library/watchlist/${movieId}`, { method: "DELETE" }),
+  favorites: () =>
+    apiFetch<{
+      ok: true;
+      items: (FavoriteUpsertInput & { createdAt: string })[];
+    }>("/api/v1/library/favorites"),
+  addFavorite: (body: FavoriteUpsertInput) =>
+    apiFetch<{ ok: true }>("/api/v1/library/favorites", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  removeFavorite: (movieId: number) =>
+    apiFetch<{ ok: true }>(`/api/v1/library/favorites/${movieId}`, { method: "DELETE" }),
+  diary: () =>
+    apiFetch<{
+      ok: true;
+      entries: {
+        id: string;
+        movieId: number;
+        title: string;
+        posterPath: string | null;
+        backdropPath: string | null;
+        releaseYear: number | null;
+        runtimeMins: number | null;
+        genreIds: number[];
+        director: string;
+        watchedOn: string;
+        ratingHalf: number | null;
+        rewatch: boolean;
+        liked: boolean;
+        notes: string;
+        containsSpoilers: boolean;
+        createdAt: string;
+      }[];
+    }>("/api/v1/library/diary"),
+  logDiary: (body: DiaryCreateInput) =>
+    apiFetch<{ ok: true; id: string }>("/api/v1/library/diary", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  deleteDiary: (id: string) =>
+    apiFetch<{ ok: true }>(`/api/v1/library/diary/${id}`, { method: "DELETE" }),
+  saveReview: (body: ReviewUpsertInput) =>
+    apiFetch<{ ok: true }>("/api/v1/reviews", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  deleteReview: (id: string) =>
+    apiFetch<{ ok: true }>(`/api/v1/reviews/${id}`, { method: "DELETE" }),
+  lists: () =>
+    apiFetch<{
+      ok: true;
+      lists: {
+        id: string;
+        userId: string;
+        ownerName: string;
+        slug: string;
+        title: string;
+        description: string;
+        isPublic: boolean;
+        isRanked: boolean;
+        coverBackdrop: string | null;
+        updatedAt: string;
+        itemCount: number;
+        previews: { movieId: number; title: string; posterPath: string | null }[];
+      }[];
+    }>("/api/v1/lists"),
+  listDetail: (slug: string) =>
+    apiFetch<{
+      ok: true;
+      list: {
+        id: string;
+        userId: string;
+        ownerName: string;
+        ownerHandle: string;
+        slug: string;
+        title: string;
+        description: string;
+        isPublic: boolean;
+        isRanked: boolean;
+        isOwner: boolean;
+        items: {
+          movieId: number;
+          position: number;
+          title: string;
+          posterPath: string | null;
+          releaseDate: string | null;
+          voteAverage: number;
+          director: string;
+          curatorNote: string;
+        }[];
+      };
+    }>(`/api/v1/lists/${encodeURIComponent(slug)}`),
+  createList: (body: ListCreateInput) =>
+    apiFetch<{ ok: true; id: string; slug: string }>("/api/v1/lists", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  addListItem: (listId: string, body: ListAddItemInput) =>
+    apiFetch<{ ok: true }>(`/api/v1/lists/${encodeURIComponent(listId)}/items`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  removeListItem: (listId: string, movieId: number) =>
+    apiFetch<{ ok: true }>(`/api/v1/lists/${encodeURIComponent(listId)}/items/${movieId}`, {
+      method: "DELETE",
+    }),
+  deleteList: (listId: string) =>
+    apiFetch<{ ok: true }>(`/api/v1/lists/${encodeURIComponent(listId)}`, {
+      method: "DELETE",
+    }),
+  taste: () =>
+    apiFetch<{
+      ok: true;
+      analytics: {
+        totalFilmsLogged: number;
+        totalHoursWatched: number;
+        averageRatingStars: number;
+        rewatchCount: number;
+        favoritesCount: number;
+        ratingHistogram: Record<string, number>;
+        topGenres: { id: number; name: string; count: number; avgStars: number }[];
+        topDirectors: { name: string; count: number }[];
+        monthlyActivity: { month: string; count: number }[];
+      };
+      recommendations: TasteRecommendation[];
+    }>("/api/v1/taste"),
+};

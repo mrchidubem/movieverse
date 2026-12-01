@@ -1,0 +1,17 @@
+{
+  "name": "MovieVerse — Cinema Discovery & Film Journal",
+  "short_name": "MovieVerse",
+  "description": "Discover cinema, track your film diary, curate ranked lists, and explore explainable taste recommendations.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F6F5F1",
+  "theme_color": "#A9321D",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

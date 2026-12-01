@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
+import { Calendar as CalendarIcon, Layers } from "lucide-react";
 import { REGIONS, type EditorialCollection, type MovieSummary } from "@movieverse/shared";
 import { api } from "../lib/api";
 import { useSession } from "../context/SessionContext";
-import { FilmCard } from "../components/FilmCard";
+import { CatalogCollection } from "../components/FilmCard";
 
 /* ============================================================================
- * 1. Editorial Curated Collections (/collections)
+ * 1. Curated Repertory Archives (/collections)
  * ============================================================================ */
 export function CollectionsPage() {
+  const { viewMode } = useSession();
   const [collections, setCollections] = useState<EditorialCollection[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -26,60 +28,72 @@ export function CollectionsPage() {
     };
   }, []);
 
+  const totalTitles = collections.reduce((acc, c) => acc + c.movies.length, 0);
+
   return (
-    <div className="mv-container pt-6">
-      <header className="mb-8 max-w-3xl">
-        <div className="text-xs font-mono-num uppercase tracking-wider" style={{ color: "var(--accent)" }}>
-          MovieVerse Repertory
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="max-w-3xl">
+          <div className="eyebrow-label">Intelligence · Curated Repertory</div>
+          <h1 className="h-display mt-1 text-2xl sm:text-3xl">Repertory Program Archives</h1>
+          <p className="mt-1 mb-0 text-xs sm:text-sm leading-relaxed" style={{ color: "var(--muted)" }}>
+            Structured thematic programs pairing contemporary West African cinema, high-concept speculative landmarks, and international Palme d&apos;Or winners.
+          </p>
         </div>
-        <h1 className="mt-1 mb-2 font-serif-editorial text-4xl sm:text-5xl font-normal">
-          Editorial curated collections
-        </h1>
-        <p className="m-0 text-sm sm:text-[15px] leading-relaxed" style={{ color: "var(--ink-2)" }}>
-          Thematic repertory programs pairing contemporary West African cinema, speculative masterworks, and international Palme d'Or winners.
-        </p>
+
+        <div className="flex items-center gap-2">
+          <span className="mv-mark mv-mark-brand font-mono-num">
+            <Layers size={12} aria-hidden="true" />
+            {collections.length} Programs · {totalTitles} Films
+          </span>
+        </div>
       </header>
 
       {loading ? (
-        <div className="space-y-6">
+        <div className="space-y-5">
           <div className="mv-card h-64 animate-pulse" />
           <div className="mv-card h-64 animate-pulse" />
         </div>
       ) : (
-        <div className="space-y-12">
-          {collections.map((col) => (
+        <div className="space-y-8">
+          {collections.map((col, idx) => (
             <section
               key={col.slug}
               id={col.slug}
               aria-labelledby={`hd-${col.slug}`}
-              className="mv-card p-5 sm:p-7"
+              className="mv-card p-5 sm:p-6 space-y-5"
             >
-              <div className="mb-5 max-w-3xl">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="mv-chip mv-chip-accent font-mono-num">{col.accentTag}</span>
-                  <span className="text-xs" style={{ color: "var(--muted)" }}>
-                    Curated by {col.curator}
-                  </span>
+              <div
+                className="flex flex-wrap items-start justify-between gap-4 pb-4"
+                style={{ borderBottom: "1px solid var(--line)" }}
+              >
+                <div className="max-w-3xl">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="mv-mark mv-mark-brand font-mono-num">
+                      PRG-{String(idx + 1).padStart(2, "0")} · {col.accentTag}
+                    </span>
+                    <span className="text-xs font-mono-num" style={{ color: "var(--muted)" }}>
+                      Curator: {col.curator}
+                    </span>
+                  </div>
+                  <h2 id={`hd-${col.slug}`} className="mt-2.5 text-xl sm:text-2xl font-bold">
+                    {col.title}
+                  </h2>
+                  <p className="mt-1 mb-1.5 text-xs sm:text-sm font-semibold" style={{ color: "var(--ink-2)" }}>
+                    {col.subtitle}
+                  </p>
+                  <p className="m-0 text-xs sm:text-[13px] leading-relaxed" style={{ color: "var(--muted)" }}>
+                    {col.essay}
+                  </p>
                 </div>
-                <h2
-                  id={`hd-${col.slug}`}
-                  className="mt-3 mb-1 font-serif-editorial text-3xl font-normal"
-                >
-                  {col.title}
-                </h2>
-                <p className="m-0 mb-2 text-sm font-medium" style={{ color: "var(--ink-2)" }}>
-                  {col.subtitle}
-                </p>
-                <p className="m-0 text-xs sm:text-sm leading-relaxed" style={{ color: "var(--muted)" }}>
-                  {col.essay}
-                </p>
+
+                <span className="mv-mark font-mono-num">{col.movies.length} titles</span>
               </div>
 
-              <div className="mv-film-grid">
-                {col.movies.map((m) => (
-                  <FilmCard key={m.id} movie={m} />
-                ))}
-              </div>
+              <CatalogCollection
+                items={col.movies.map((movie) => ({ movie }))}
+                mode={viewMode}
+              />
             </section>
           ))}
         </div>
@@ -89,10 +103,10 @@ export function CollectionsPage() {
 }
 
 /* ============================================================================
- * 2. Regional Theatrical & Streaming Release Calendar (/calendar)
+ * 2. Regional Theatrical & Digital Release Calendar (/calendar)
  * ============================================================================ */
 export function CalendarPage() {
-  const { region, setRegion } = useSession();
+  const { region, setRegion, viewMode } = useSession();
   const [releases, setReleases] = useState<MovieSummary[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -115,7 +129,7 @@ export function CalendarPage() {
   const grouped = useMemo(() => {
     const map = new Map<string, MovieSummary[]>();
     for (const m of releases) {
-      const ym = m.releaseDate ? m.releaseDate.slice(0, 7) : "Upcoming";
+      const ym = m.releaseDate ? m.releaseDate.slice(0, 7) : "Scheduled";
       const arr = map.get(ym) || [];
       arr.push(m);
       map.set(ym, arr);
@@ -124,30 +138,26 @@ export function CalendarPage() {
   }, [releases]);
 
   return (
-    <div className="mv-container pt-6">
-      <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="text-xs font-mono-num uppercase tracking-wider" style={{ color: "var(--muted)" }}>
-            Theatrical &amp; Digital Schedule
-          </div>
-          <h1 className="mt-1 mb-1 font-serif-editorial text-4xl font-normal">
-            Release calendar
-          </h1>
-          <p className="m-0 text-sm" style={{ color: "var(--muted)" }}>
-            Track upcoming and recent theatrical windows by region, and bookmark titles directly to your Watchlist.
+          <div className="eyebrow-label">Discovery · Theatrical &amp; Digital Windows</div>
+          <h1 className="h-display mt-1 text-2xl sm:text-3xl">Regional Release Calendar</h1>
+          <p className="mt-1 mb-0 text-xs sm:text-sm max-w-2xl" style={{ color: "var(--muted)" }}>
+            Monitor upcoming and active theatrical windows across global territories, inspect availability, and queue titles directly to your Watchlist.
           </p>
         </div>
 
-        <div>
-          <label htmlFor="mv-cal-region" className="mb-1 block text-xs font-mono-num" style={{ color: "var(--muted)" }}>
-            Release territory
+        <div className="flex items-center gap-2.5">
+          <label htmlFor="mv-cal-region" className="eyebrow-label">
+            Territory
           </label>
           <select
             id="mv-cal-region"
             value={region}
             onChange={(e) => setRegion(e.target.value)}
             className="mv-select font-mono-num"
-            style={{ width: 200 }}
+            style={{ width: 196 }}
           >
             {REGIONS.map((r) => (
               <option key={r.code} value={r.code}>
@@ -164,22 +174,29 @@ export function CalendarPage() {
             <div key={i} className="mv-card aspect-[2/3] animate-pulse" />
           ))}
         </div>
+      ) : grouped.length === 0 ? (
+        <div className="mv-card p-12 text-center">
+          <p className="m-0 text-sm font-semibold">No scheduled releases returned for {region}.</p>
+        </div>
       ) : (
-        <div className="space-y-10">
+        <div className="space-y-8">
           {grouped.map(([month, items]) => (
-            <section key={month} aria-label={`Releases for ${month}`}>
+            <section key={month} aria-label={`Releases for ${month}`} className="space-y-3.5">
               <div
-                className="mb-4 flex items-center gap-3 pb-2"
+                className="flex items-center justify-between gap-3 pb-2.5"
                 style={{ borderBottom: "1px solid var(--line)" }}
               >
-                <h2 className="m-0 font-mono-num text-base font-semibold">{month}</h2>
-                <span className="mv-chip font-mono-num">{items.length} titles</span>
+                <div className="flex items-center gap-2">
+                  <CalendarIcon size={15} style={{ color: "var(--brand)" }} aria-hidden="true" />
+                  <h2 className="m-0 font-mono-num text-base font-bold">{month}</h2>
+                </div>
+                <span className="mv-mark font-mono-num">{items.length} scheduled</span>
               </div>
-              <div className="mv-film-grid">
-                {items.map((m) => (
-                  <FilmCard key={m.id} movie={m} />
-                ))}
-              </div>
+
+              <CatalogCollection
+                items={items.map((movie) => ({ movie }))}
+                mode={viewMode}
+              />
             </section>
           ))}
         </div>

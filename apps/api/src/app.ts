@@ -293,6 +293,16 @@ export function createApp(opts: CreateAppOptions) {
     return c.json({ ok: true, region, releases: cal.data, source: cal.source });
   });
 
+  app.get("/api/v1/catalog/radar", async (c) => {
+    const region =
+      c.req.query("region")?.toUpperCase().slice(0, 2) ||
+      c.get("user")?.region ||
+      c.get("viewerRegion") ||
+      "NG";
+    const radar = await tmdb.getStreamingRadar(region);
+    return c.json({ ok: true, ...radar });
+  });
+
   app.get("/api/v1/catalog/movies/:id", async (c) => {
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) {

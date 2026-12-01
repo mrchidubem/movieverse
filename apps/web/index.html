@@ -5,23 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta
       name="description"
-      content="MovieVerse — Cinema discovery, explainable taste recommendations, film diary, and curated archives."
+      content="MovieVerse — Enterprise Cinema Intelligence, 6-Territory Streaming Radar, Taste Vector OS & Sealed Film Ballots."
     />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Geist:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap"
-      rel="stylesheet"
-    />
-    <title>MovieVerse · Cinema Discovery &amp; Film Journal</title>
+    <title>MovieVerse · Cinema Intelligence &amp; Streaming OS</title>
     <script>
       (function () {
         try {
           var saved = localStorage.getItem("mv:theme");
           var sys = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
           document.documentElement.dataset.theme = saved === "dark" || saved === "light" ? saved : sys;
+          document.documentElement.dataset.rail = localStorage.getItem("mv:rail") === "1" ? "1" : "0";
         } catch (e) {}
       })();
     </script>

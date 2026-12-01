@@ -49,6 +49,12 @@ export const OPENAPI_SPEC = {
     "/api/v1/catalog/discover": {
       get: { summary: "Search or filter films by query, genre, decade, minimum rating, and sort" },
     },
+    "/api/v1/catalog/radar": {
+      get: { summary: "6-territory live streaming availability radar across NG, US, GB, CA, FR, and ZA" },
+    },
+    "/api/v1/catalog/collections": {
+      get: { summary: "Curated thematic repertory program archives" },
+    },
     "/api/v1/catalog/calendar": {
       get: { summary: "Regional theatrical & streaming release calendar" },
     },

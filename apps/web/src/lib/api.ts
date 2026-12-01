@@ -8,6 +8,7 @@ import type {
   MovieDetail,
   MovieSummary,
   ProfileUpdateInput,
+  RegionalProviders,
   ReviewUpsertInput,
   TasteRecommendation,
   UserPublic,
@@ -30,10 +31,7 @@ export class ApiClientError extends Error {
   }
 }
 
-export async function apiFetch<T>(
-  path: string,
-  init: RequestInit = {}
-): Promise<T> {
+export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
@@ -67,11 +65,6 @@ export function tmdbImg(
   return `https://image.tmdb.org/t/p/${size}${path}`;
 }
 
-export function formatStars(ratingHalf: number | null | undefined): string {
-  if (!ratingHalf) return "";
-  return `${(ratingHalf / 2).toFixed(ratingHalf % 2 === 0 ? 1 : 1)} ★`;
-}
-
 export function formatRuntime(mins: number | null | undefined): string {
   if (!mins || mins <= 0) return "";
   const h = Math.floor(mins / 60);
@@ -79,7 +72,23 @@ export function formatRuntime(mins: number | null | undefined): string {
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 
-/* ---------- Typed Domain Endpoints ---------- */
+/** Browser-side WebCrypto SHA-256 verification for Ranked Film Ballots */
+export async function computeClientBallotSeal(
+  slug: string,
+  isRanked: boolean,
+  items: { position: number; movieId: number; title: string }[]
+): Promise<string> {
+  const payload = JSON.stringify({
+    slug,
+    isRanked,
+    entries: items.map((x) => [x.position, x.movieId, x.title]),
+  });
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
 export const api = {
   me: () =>
     apiFetch<{ ok: true; user: UserPublic | null; csrfToken: string | null; viewerRegion: string }>(
@@ -136,6 +145,17 @@ export const api = {
       source: string;
     }>(`/api/v1/catalog/discover?${sp.toString()}`);
   },
+  radar: (region?: string) =>
+    apiFetch<{
+      ok: true;
+      region: string;
+      rows: {
+        movie: MovieSummary;
+        runtime: number | null;
+        director: string;
+        matrix: RegionalProviders[];
+      }[];
+    }>(`/api/v1/catalog/radar${region ? `?region=${encodeURIComponent(region)}` : ""}`),
   collections: () =>
     apiFetch<{ ok: true; collections: EditorialCollection[] }>("/api/v1/catalog/collections"),
   calendar: (region?: string) =>
@@ -260,6 +280,8 @@ export const api = {
         isPublic: boolean;
         isRanked: boolean;
         isOwner: boolean;
+        sealHash: string;
+        updatedAt: string;
         items: {
           movieId: number;
           position: number;

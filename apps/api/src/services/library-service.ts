@@ -7,7 +7,7 @@ import type {
   WatchlistUpsertInput,
 } from "@movieverse/shared";
 import type { DatabasePort } from "../db/port.js";
-import { randomHex } from "../security/crypto.js";
+import { randomHex, sha256Hex } from "../security/crypto.js";
 
 function parseJsonArr(raw: string | null | undefined): number[] {
   if (!raw) return [];
@@ -441,6 +441,27 @@ export async function getListDetail(db: DatabasePort, slug: string, viewerUserId
     added_at: string;
   }>(`SELECT * FROM list_items WHERE list_id = ? ORDER BY position ASC`, [list.id]);
 
+  const mappedItems = items.map((i) => ({
+    movieId: i.movie_id,
+    position: i.position,
+    title: i.title,
+    posterPath: i.poster_path,
+    backdropPath: i.backdrop_path,
+    releaseDate: i.release_date,
+    voteAverage: i.vote_average,
+    genreIds: parseJsonArr(i.genre_ids),
+    director: i.director,
+    curatorNote: i.curator_note,
+    addedAt: i.added_at,
+  }));
+
+  const canonicalPayload = JSON.stringify({
+    slug: list.slug,
+    isRanked: Boolean(list.is_ranked),
+    entries: mappedItems.map((x) => [x.position, x.movieId, x.title]),
+  });
+  const sealHash = await sha256Hex(canonicalPayload);
+
   return {
     id: list.id,
     userId: list.user_id,
@@ -455,19 +476,8 @@ export async function getListDetail(db: DatabasePort, slug: string, viewerUserId
     isOwner: list.user_id === viewerUserId,
     createdAt: list.created_at,
     updatedAt: list.updated_at,
-    items: items.map((i) => ({
-      movieId: i.movie_id,
-      position: i.position,
-      title: i.title,
-      posterPath: i.poster_path,
-      backdropPath: i.backdrop_path,
-      releaseDate: i.release_date,
-      voteAverage: i.vote_average,
-      genreIds: parseJsonArr(i.genre_ids),
-      director: i.director,
-      curatorNote: i.curator_note,
-      addedAt: i.added_at,
-    })),
+    sealHash,
+    items: mappedItems,
   };
 }
 

@@ -434,6 +434,18 @@ export class TmdbGateway {
           buy: mapProv(regRaw?.buy),
         };
 
+        const radarCodes = Array.from(new Set([cleanRegion, "NG", "US", "GB", "CA", "FR", "ZA"])).slice(0, 6);
+        const providerMatrix: RegionalProviders[] = radarCodes.map((code) => {
+          const entry = provMap[code];
+          return {
+            region: code,
+            link: entry?.link ?? null,
+            flatrate: mapProv(entry?.flatrate),
+            rent: mapProv(entry?.rent),
+            buy: mapProv(entry?.buy),
+          };
+        });
+
         const recPool = raw.recommendations?.results?.length
           ? raw.recommendations.results
           : raw.similar?.results || [];
@@ -454,6 +466,7 @@ export class TmdbGateway {
           videos,
           similar: recPool.slice(0, 10).map(normalizeMovieSummary),
           providers,
+          providerMatrix,
         };
       },
       () => {
@@ -493,5 +506,32 @@ export class TmdbGateway {
           .filter((f) => f.releaseDate)
           .sort((a, b) => (b.releaseDate || "").localeCompare(a.releaseDate || ""))
     );
+  }
+
+  async getStreamingRadar(region = "NG") {
+    const cleanRegion = region.toUpperCase().slice(0, 2) || "NG";
+    const home = await this.getHomeFeed(cleanRegion);
+    const topPool = home.trending.slice(0, 8);
+    const rows = await Promise.all(
+      topPool.map(async (m) => {
+        try {
+          const { detail } = await this.getMovieDetail(m.id, cleanRegion);
+          return {
+            movie: m,
+            runtime: detail.runtime,
+            director: detail.directors[0]?.name || m.director || "—",
+            matrix: detail.providerMatrix,
+          };
+        } catch {
+          return {
+            movie: m,
+            runtime: null,
+            director: m.director || "—",
+            matrix: [],
+          };
+        }
+      })
+    );
+    return { region: cleanRegion, rows };
   }
 }

@@ -584,6 +584,19 @@ export function seedFilmToDetail(film: SeedFilm, region = "NG"): MovieDetail {
       rent: [{ providerId: 2, providerName: "Apple TV", logoPath: null }],
       buy: [{ providerId: 3, providerName: "Google Play Movies", logoPath: null }],
     },
+    providerMatrix: ["NG", "US", "GB", "CA", "FR", "ZA"].map((code, idx) => ({
+      region: code,
+      link: null,
+      flatrate:
+        idx % 2 === 0
+          ? [
+              { providerId: 8, providerName: "Netflix", logoPath: null },
+              { providerId: 119, providerName: "Prime Video", logoPath: null },
+            ]
+          : [{ providerId: 119, providerName: "Prime Video", logoPath: null }],
+      rent: [{ providerId: 2, providerName: "Apple TV", logoPath: null }],
+      buy: [{ providerId: 3, providerName: "Google Play", logoPath: null }],
+    })),
   };
 }
 

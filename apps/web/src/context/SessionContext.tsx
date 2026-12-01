@@ -24,6 +24,10 @@ interface SessionContextValue {
   setRegion: (code: string) => void;
   theme: "light" | "dark";
   toggleTheme: () => void;
+  rail: boolean;
+  toggleRail: () => void;
+  viewMode: "grid" | "table";
+  setViewMode: (v: "grid" | "table") => void;
   watchlistSet: Set<number>;
   favoriteSet: Set<number>;
   diaryRatings: Record<number, number | null>;
@@ -43,6 +47,8 @@ interface SessionContextValue {
   setLogModalMovie: (m: (MovieSummary & { runtime?: number | null }) | null) => void;
   trailerModal: { title: string; video: VideoItem } | null;
   setTrailerModal: (v: { title: string; video: VideoItem } | null) => void;
+  inspectorMovieId: number | null;
+  setInspectorMovieId: (id: number | null) => void;
   paletteOpen: boolean;
   setPaletteOpen: (open: boolean) => void;
 }
@@ -62,9 +68,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       return "NG";
     }
   });
-  const [theme, setTheme] = useState<"light" | "dark">(() => {
-    const attr = document.documentElement.dataset.theme;
-    return attr === "dark" ? "dark" : "light";
+  const [theme, setTheme] = useState<"light" | "dark">(() =>
+    document.documentElement.dataset.theme === "dark" ? "dark" : "light"
+  );
+  const [rail, setRail] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("mv:rail") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [viewMode, setViewModeState] = useState<"grid" | "table">(() => {
+    try {
+      return localStorage.getItem("mv:view") === "table" ? "table" : "grid";
+    } catch {
+      return "grid";
+    }
   });
 
   const [watchlistSet, setWatchlistSet] = useState<Set<number>>(new Set());
@@ -75,6 +94,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [authModal, setAuthModal] = useState<"login" | "register" | null>(null);
   const [logModalMovie, setLogModalMovie] = useState<(MovieSummary & { runtime?: number | null }) | null>(null);
   const [trailerModal, setTrailerModal] = useState<{ title: string; video: VideoItem } | null>(null);
+  const [inspectorMovieId, setInspectorMovieId] = useState<number | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   const toast = useCallback((text: string, tone: "default" | "error" = "default") => {
@@ -82,7 +102,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setToasts((prev) => [...prev.slice(-3), { id, text, tone }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3800);
+    }, 3600);
   }, []);
 
   const toggleTheme = useCallback(() => {
@@ -94,6 +114,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       } catch {}
       return next;
     });
+  }, []);
+
+  const toggleRail = useCallback(() => {
+    setRail((prev) => {
+      const next = !prev;
+      document.documentElement.dataset.rail = next ? "1" : "0";
+      try {
+        localStorage.setItem("mv:rail", next ? "1" : "0");
+      } catch {}
+      return next;
+    });
+  }, []);
+
+  const setViewMode = useCallback((v: "grid" | "table") => {
+    setViewModeState(v);
+    try {
+      localStorage.setItem("mv:view", v);
+    } catch {}
   }, []);
 
   const setRegion = useCallback((code: string) => {
@@ -138,7 +176,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           await refreshLibraryStatus();
         }
       } catch {
-        // Offline or cold boot
+        // Cold boot
       } finally {
         if (alive) setReady(true);
       }
@@ -148,21 +186,29 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     };
   }, [refreshLibraryStatus]);
 
-  // Global Ctrl+K / Cmd+K shortcut
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName || "";
+      const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(tag);
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPaletteOpen((prev) => !prev);
+        return;
+      }
+      if (e.key === "[" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        toggleRail();
+        return;
       }
       if (e.key === "Escape") {
         setPaletteOpen(false);
         setTrailerModal(null);
+        setInspectorMovieId(null);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [toggleRail]);
 
   const login = useCallback(
     async (email: string, password: string) => {
@@ -174,7 +220,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (res.user.region) setRegion(res.user.region);
         await refreshLibraryStatus();
         setAuthModal(null);
-        toast(`Welcome back, ${res.user.name}`);
+        toast(`Signed in as ${res.user.name}`);
         return true;
       } catch (err) {
         toast(err instanceof Error ? err.message : "Sign in failed", "error");
@@ -195,7 +241,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setUser(res.user);
         await refreshLibraryStatus();
         setAuthModal(null);
-        toast(`Film journal created for ${res.user.name}`);
+        toast(`Workspace created for ${res.user.name}`);
         return true;
       } catch (err) {
         toast(err instanceof Error ? err.message : "Registration failed", "error");
@@ -215,7 +261,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setUser(res.user);
       await refreshLibraryStatus();
       setAuthModal(null);
-      toast("Opened Adaeze Okafor's sandboxed Film Journal");
+      toast("Demo Screening Workspace active · Adaeze Okafor");
       return true;
     } catch (err) {
       toast(err instanceof Error ? err.message : "Could not launch demo workspace", "error");
@@ -234,7 +280,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setWatchlistSet(new Set());
     setFavoriteSet(new Set());
     setDiaryRatings({});
-    toast("Signed out");
+    toast("Session closed");
   }, [toast]);
 
   const toggleWatchlist = useCallback(
@@ -266,7 +312,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             note: "",
             priority: "normal",
           });
-          toast(`Saved "${movie.title}" to Watchlist`);
+          toast(`Added "${movie.title}" to Watchlist`);
         }
       } catch (err) {
         await refreshLibraryStatus();
@@ -303,7 +349,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             genreIds: movie.genreIds || [],
             director: movie.director || "",
           });
-          toast(`Added "${movie.title}" to Favorites`);
+          toast(`Saved "${movie.title}" to Favorites`);
         }
       } catch (err) {
         await refreshLibraryStatus();
@@ -322,6 +368,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setRegion,
       theme,
       toggleTheme,
+      rail,
+      toggleRail,
+      viewMode,
+      setViewMode,
       watchlistSet,
       favoriteSet,
       diaryRatings,
@@ -341,6 +391,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setLogModalMovie,
       trailerModal,
       setTrailerModal,
+      inspectorMovieId,
+      setInspectorMovieId,
       paletteOpen,
       setPaletteOpen,
     }),
@@ -352,6 +404,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setRegion,
       theme,
       toggleTheme,
+      rail,
+      toggleRail,
+      viewMode,
+      setViewMode,
       watchlistSet,
       favoriteSet,
       diaryRatings,
@@ -367,6 +423,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       authModal,
       logModalMovie,
       trailerModal,
+      inspectorMovieId,
       paletteOpen,
     ]
   );

@@ -121,6 +121,7 @@ export const MovieDetailSchema = MovieSummarySchema.extend({
   videos: z.array(VideoItemSchema),
   similar: z.array(MovieSummarySchema),
   providers: RegionalProvidersSchema,
+  providerMatrix: z.array(RegionalProvidersSchema).default([]),
 });
 export type MovieDetail = z.infer<typeof MovieDetailSchema>;
 

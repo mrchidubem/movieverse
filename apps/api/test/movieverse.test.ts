@@ -4,6 +4,11 @@ import { createNodeSqlitePort } from "../src/db/node-sqlite.js";
 import { parseEnv } from "../src/env.js";
 import workerEntry from "../src/worker.js";
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function readJson<T = Record<string, any>>(res: Response): Promise<T> {
+  return (await res.json()) as T;
+}
+
 function makeTestApp(opts: { apiKey?: string; fetcher?: typeof fetch } = {}) {
   const db = createNodeSqlitePort(":memory:");
   const env = parseEnv({
@@ -23,7 +28,7 @@ function extractSessionCookie(res: Response): string {
   return match ? `mv_session=${match[1]}` : "";
 }
 
-describe("MovieVerse 2.0 — Principal Engineering & Security Suite", () => {
+describe("MovieVerse 3.0 — Principal Engineering & Security Suite", () => {
   it("1. Fail-fast environment validator rejects weak secrets in production", () => {
     expect(() =>
       parseEnv({
@@ -49,7 +54,7 @@ describe("MovieVerse 2.0 — Principal Engineering & Security Suite", () => {
     expect(res.headers.get("content-security-policy")).toContain("frame-src https://www.youtube-nocookie.com");
     expect(res.headers.get("x-request-id")).toBeTruthy();
 
-    const body = await res.json();
+    const body = await readJson(res);
     expect(body).toMatchObject({
       ok: true,
       service: "movieverse-api",
@@ -58,7 +63,7 @@ describe("MovieVerse 2.0 — Principal Engineering & Security Suite", () => {
 
     const specRes = await app.request("/openapi.json");
     expect(specRes.status).toBe(200);
-    const spec = await specRes.json();
+    const spec = await readJson(specRes);
     expect(spec.openapi).toBe("3.1.0");
     expect(spec.paths["/api/v1/taste"]).toBeDefined();
   });
@@ -81,7 +86,7 @@ describe("MovieVerse 2.0 — Principal Engineering & Security Suite", () => {
     expect(cookie).toContain("mv_session=");
     expect(regRes.headers.get("set-cookie")).toContain("HttpOnly");
 
-    const regBody = await regRes.json();
+    const regBody = await readJson(regRes);
     expect(regBody.user.email).toBe("chidi@example.com");
     expect(regBody.csrfToken).toHaveLength(48);
 
@@ -107,7 +112,7 @@ describe("MovieVerse 2.0 — Principal Engineering & Security Suite", () => {
 
     // Valid session accesses /me
     const meBefore = await app.request("/api/v1/auth/me", { headers: { Cookie: cookie } });
-    expect((await meBefore.json()).user.email).toBe("chidi@example.com");
+    expect((await readJson(meBefore)).user.email).toBe("chidi@example.com");
 
     // Logout revokes server-side session row — replaying stolen cookie fails!
     const outRes = await app.request("/api/v1/auth/logout", {
@@ -120,7 +125,7 @@ describe("MovieVerse 2.0 — Principal Engineering & Security Suite", () => {
     expect(outRes.status).toBe(200);
 
     const replayMe = await app.request("/api/v1/auth/me", { headers: { Cookie: cookie } });
-    expect((await replayMe.json()).user).toBeNull();
+    expect((await readJson(replayMe)).user).toBeNull();
 
     const replayProtected = await app.request("/api/v1/library/watchlist", {
       headers: { Cookie: cookie },
@@ -132,7 +137,7 @@ describe("MovieVerse 2.0 — Principal Engineering & Security Suite", () => {
     const { app } = makeTestApp();
     const demoRes = await app.request("/api/v1/auth/demo", { method: "POST" });
     const cookie = extractSessionCookie(demoRes);
-    const { csrfToken } = await demoRes.json();
+    const { csrfToken } = await readJson(demoRes);
 
     // Mutation WITHOUT X-CSRF-Token -> 403 CSRF_INVALID
     const noCsrf = await app.request("/api/v1/auth/profile", {
@@ -141,7 +146,7 @@ describe("MovieVerse 2.0 — Principal Engineering & Security Suite", () => {
       body: JSON.stringify({ name: "Attacker" }),
     });
     expect(noCsrf.status).toBe(403);
-    expect((await noCsrf.json()).error.code).toBe("CSRF_INVALID");
+    expect((await readJson(noCsrf)).error.code).toBe("CSRF_INVALID");
 
     // Mutation WITH valid X-CSRF-Token -> 200 OK
     const withCsrf = await app.request("/api/v1/auth/profile", {
@@ -154,7 +159,7 @@ describe("MovieVerse 2.0 — Principal Engineering & Security Suite", () => {
       body: JSON.stringify({ name: "Adaeze Verified" }),
     });
     expect(withCsrf.status).toBe(200);
-    expect((await withCsrf.json()).user.name).toBe("Adaeze Verified");
+    expect((await readJson(withCsrf)).user.name).toBe("Adaeze Verified");
   });
 
   it("5. Prevents cross-user IDOR across Lists, Diary entries, and Reviews", async () => {
@@ -167,14 +172,14 @@ describe("MovieVerse 2.0 — Principal Engineering & Security Suite", () => {
       body: JSON.stringify({ name: "User A", email: "a@example.com", password: "Password123!" }),
     });
     const cookieA = extractSessionCookie(resA);
-    const csrfA = (await resA.json()).csrfToken;
+    const csrfA = (await readJson(resA)).csrfToken;
 
     const listRes = await app.request("/api/v1/lists", {
       method: "POST",
       headers: { Cookie: cookieA, "X-CSRF-Token": csrfA, "Content-Type": "application/json" },
       body: JSON.stringify({ title: "A's Canon", description: "Private ownership", isPublic: true, isRanked: true }),
     });
-    const listA = await listRes.json();
+    const listA = await readJson(listRes);
 
     const diaryRes = await app.request("/api/v1/library/diary", {
       method: "POST",
@@ -186,7 +191,7 @@ describe("MovieVerse 2.0 — Principal Engineering & Security Suite", () => {
         ratingHalf: 9,
       }),
     });
-    const diaryA = await diaryRes.json();
+    const diaryA = await readJson(diaryRes);
 
     // User B registers and tries to mutate/delete User A's resources
     const resB = await app.request("/api/v1/auth/register", {
@@ -195,7 +200,7 @@ describe("MovieVerse 2.0 — Principal Engineering & Security Suite", () => {
       body: JSON.stringify({ name: "User B", email: "b@example.com", password: "Password123!" }),
     });
     const cookieB = extractSessionCookie(resB);
-    const csrfB = (await resB.json()).csrfToken;
+    const csrfB = (await readJson(resB)).csrfToken;
 
     const hijackList = await app.request(`/api/v1/lists/${listA.id}/items`, {
       method: "POST",
@@ -274,7 +279,7 @@ describe("MovieVerse 2.0 — Principal Engineering & Security Suite", () => {
     // Second identical request hits cache — 0 extra upstream calls!
     const second = await app.request("/api/v1/catalog/discover?q=Dune");
     expect(second.status).toBe(200);
-    expect((await second.json()).source).toBe("l1");
+    expect((await readJson(second)).source).toBe("l1");
     expect(upstreamCalls).toBe(1);
 
     // Upstream 503 outage falls back cleanly to Archival Seed
@@ -284,7 +289,7 @@ describe("MovieVerse 2.0 — Principal Engineering & Security Suite", () => {
     }).app;
     const fallbackHome = await brokenApp.request("/api/v1/catalog/home?region=NG");
     expect(fallbackHome.status).toBe(200);
-    const homeJson = await fallbackHome.json();
+    const homeJson = await readJson(fallbackHome);
     expect(homeJson.source).toBe("archival-seed");
     expect(homeJson.spotlight.length).toBeGreaterThan(0);
   });
@@ -297,19 +302,21 @@ describe("MovieVerse 2.0 — Principal Engineering & Security Suite", () => {
     });
     expect(demoRes.status).toBe(201);
     const cookie = extractSessionCookie(demoRes);
-    const { csrfToken } = await demoRes.json();
+    const { csrfToken } = await readJson(demoRes);
 
     // Taste engine returns scored unseen recommendations with human-readable reasons
     const tasteRes = await app.request("/api/v1/taste", { headers: { Cookie: cookie } });
     expect(tasteRes.status).toBe(200);
-    const taste = await tasteRes.json();
+    const taste = await readJson(tasteRes);
     expect(taste.analytics.totalFilmsLogged).toBe(7);
     expect(taste.recommendations.length).toBeGreaterThan(3);
     expect(taste.recommendations[0].matchScore).toBeGreaterThanOrEqual(64);
     expect(taste.recommendations[0].reasons[0]).toBeTruthy();
 
     // Past Lives (666277) is in Demo Watchlist -> logging it in Diary removes it from Watchlist
-    const wlBefore = await (await app.request("/api/v1/library/watchlist", { headers: { Cookie: cookie } })).json();
+    const wlBefore = await readJson(
+      await app.request("/api/v1/library/watchlist", { headers: { Cookie: cookie } })
+    );
     expect(wlBefore.items.some((i: { movieId: number }) => i.movieId === 666277)).toBe(true);
 
     const logRes = await app.request("/api/v1/library/diary", {
@@ -326,7 +333,9 @@ describe("MovieVerse 2.0 — Principal Engineering & Security Suite", () => {
     });
     expect(logRes.status).toBe(201);
 
-    const wlAfter = await (await app.request("/api/v1/library/watchlist", { headers: { Cookie: cookie } })).json();
+    const wlAfter = await readJson(
+      await app.request("/api/v1/library/watchlist", { headers: { Cookie: cookie } })
+    );
     expect(wlAfter.items.some((i: { movieId: number }) => i.movieId === 666277)).toBe(false);
 
     // CSV export neutralizes leading '=' formula injection with leading apostrophe
@@ -341,7 +350,6 @@ describe("MovieVerse 2.0 — Principal Engineering & Security Suite", () => {
 
   it("9. Boots cleanly through the Cloudflare Workers entry point (worker.ts)", async () => {
     const nodePort = createNodeSqlitePort(":memory:");
-    // Minimal D1Database shim delegating to node:sqlite to verify worker.ts wiring
     const d1Shim = {
       prepare(sql: string) {
         let bound: (string | number | null)[] = [];
@@ -377,7 +385,37 @@ describe("MovieVerse 2.0 — Principal Engineering & Security Suite", () => {
       SESSION_SECRET: "prod-worker-secret-key-at-least-32-chars-long!",
     });
     expect(res.status).toBe(200);
-    const data = await res.json();
+    const data = await readJson(res);
     expect(data.runtime).toBe("cloudflare-workers");
+  });
+
+  it("10. Serves 6-Territory Streaming Radar and deterministic SHA-256 Ballot Seals", async () => {
+    const { app } = makeTestApp();
+    const radarRes = await app.request("/api/v1/catalog/radar?region=NG");
+    expect(radarRes.status).toBe(200);
+    const radar = await readJson(radarRes);
+    expect(radar.rows.length).toBeGreaterThan(0);
+    expect(radar.rows[0].matrix).toHaveLength(6);
+    expect(radar.rows[0].matrix.map((m: { region: string }) => m.region)).toEqual([
+      "NG",
+      "US",
+      "GB",
+      "CA",
+      "FR",
+      "ZA",
+    ]);
+
+    const demoRes = await app.request("/api/v1/auth/demo", { method: "POST" });
+    const cookie = extractSessionCookie(demoRes);
+    const listsRes = await app.request("/api/v1/lists", { headers: { Cookie: cookie } });
+    const { lists } = await readJson(listsRes);
+    expect(lists.length).toBeGreaterThan(0);
+
+    const detailRes = await app.request(`/api/v1/lists/${lists[0].slug}`, {
+      headers: { Cookie: cookie },
+    });
+    expect(detailRes.status).toBe(200);
+    const { list } = await readJson(detailRes);
+    expect(list.sealHash).toMatch(/^[a-f0-9]{64}$/);
   });
 });

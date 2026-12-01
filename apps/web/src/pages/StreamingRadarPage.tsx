@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Globe, PanelRightOpen, Star } from "lucide-react";
+import { Star } from "lucide-react";
 import { REGIONS, type MovieSummary, type RegionalProviders } from "@movieverse/shared";
 import { api, formatRuntime } from "../lib/api";
 import { useSession } from "../context/SessionContext";
@@ -38,6 +38,7 @@ export function StreamingRadarPage() {
   }, [region]);
 
   const territories = Array.from(new Set([region, ...RADAR_TERRITORIES])).slice(0, 6);
+  const regionName = REGIONS.find((r) => r.code === region)?.name || region;
 
   const visibleRows =
     filterMode === "svod"
@@ -48,26 +49,23 @@ export function StreamingRadarPage() {
       : rows;
 
   return (
-    <div className="space-y-5">
-      <header className="flex flex-wrap items-start justify-between gap-4">
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="eyebrow-label">Cross-Border Distribution Matrix</div>
-          <h1 className="h-display mt-1 text-2xl sm:text-[28px]">
-            6-Territory Streaming Radar
-          </h1>
-          <p className="mt-1 text-xs sm:text-[13.5px]" style={{ color: "var(--muted)" }}>
-            Compare live SVOD subscription, digital rental, and theatrical windows side-by-side across six international territories.
+          <h1 className="h-display text-2xl sm:text-3xl">Where to Watch</h1>
+          <p className="mt-1 mb-0 text-xs sm:text-sm" style={{ color: "var(--muted)" }}>
+            Compare streaming subscriptions, rentals, and cinema releases across {regionName} and international markets.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <div className="mv-seg" role="group" aria-label="Availability filter">
             <button
               type="button"
               aria-pressed={filterMode === "all"}
               onClick={() => setFilterMode("all")}
             >
-              All Indexed ({rows.length})
+              All Films ({rows.length})
             </button>
             <button
               type="button"
@@ -79,60 +77,49 @@ export function StreamingRadarPage() {
           </div>
 
           <label htmlFor="mv-radar-region" className="sr-only-clip">
-            Primary territory
+            Primary country
           </label>
           <select
             id="mv-radar-region"
             value={region}
             onChange={(e) => setRegion(e.target.value)}
-            className="mv-select font-mono-num text-xs"
-            style={{ width: 165, minHeight: 34, height: 34 }}
+            className="mv-select text-xs"
+            style={{ width: 156, minHeight: 34, height: 34 }}
           >
             {REGIONS.map((r) => (
               <option key={r.code} value={r.code}>
-                {r.code} · {r.name}
+                {r.name} ({r.code})
               </option>
             ))}
           </select>
         </div>
       </header>
 
-      {/* Legend Strip */}
-      <div className="mv-card px-4 py-2.5 flex flex-wrap items-center gap-4 text-xs">
-        <span className="inline-flex items-center gap-1.5 font-semibold">
-          <Globe size={14} style={{ color: "var(--brand)" }} aria-hidden="true" />
-          Territory Matrix Legend:
-        </span>
-        <span className="mv-mark mv-mark-up">SVOD Subscription</span>
-        <span className="mv-mark mv-mark-brand">Digital Rent / TVOD</span>
-        <span className="mv-mark">Theatrical / Unlisted</span>
-      </div>
-
       {loading ? (
-        <div className="mv-card h-[420px] animate-pulse" aria-label="Loading streaming matrix" />
+        <div className="mv-card h-[420px] animate-pulse" aria-label="Loading streaming guide" />
       ) : (
         <div className="mv-card overflow-hidden">
           <div className="mv-table-wrap">
             <table className="mv-table">
               <thead>
                 <tr>
-                  <th>Film &amp; Filmmaker</th>
+                  <th>Film</th>
                   {territories.map((code) => (
                     <th key={code}>
-                      {code === region ? `${code} (Active)` : code}
+                      {code === region ? `${code} · Home` : code}
                     </th>
                   ))}
-                  <th style={{ textAlign: "right" }}>Inspect</th>
+                  <th style={{ textAlign: "right" }}>Preview</th>
                 </tr>
               </thead>
               <tbody>
                 {visibleRows.map(({ movie: m, runtime, director, matrix }) => (
                   <tr key={m.id}>
                     <td>
-                      <div className="flex items-center gap-2.5 min-w-[180px] max-w-[230px]">
+                      <div className="flex items-center gap-3 min-w-[185px] max-w-[235px]">
                         <Link
                           to={`/movie/${m.id}`}
-                          className="w-8 shrink-0 overflow-hidden rounded"
+                          className="w-8 shrink-0 overflow-hidden rounded-md"
                           style={{ border: "1px solid var(--line)" }}
                         >
                           <PosterArtwork path={m.posterPath} title={m.title} />
@@ -141,6 +128,7 @@ export function StreamingRadarPage() {
                           <Link
                             to={`/movie/${m.id}`}
                             className="font-semibold block truncate no-underline hover:underline"
+                            style={{ color: "var(--ink)" }}
                           >
                             {m.title}
                           </Link>
@@ -150,15 +138,18 @@ export function StreamingRadarPage() {
                           >
                             <span>{m.releaseYear || "—"}</span>
                             {runtime ? <span>· {formatRuntime(runtime)}</span> : null}
-                            <span>·</span>
-                            <span className="inline-flex items-center gap-0.5">
-                              <Star size={10} fill="currentColor" style={{ color: "var(--warn)" }} aria-hidden="true" />
-                              {m.voteAverage.toFixed(1)}
-                            </span>
+                            {m.voteAverage > 0 && (
+                              <span className="inline-flex items-center gap-0.5">
+                                · <Star size={10} fill="currentColor" style={{ color: "var(--warn)" }} aria-hidden="true" />
+                                {m.voteAverage.toFixed(1)}
+                              </span>
+                            )}
                           </div>
-                          <div className="text-[11px] truncate" style={{ color: "var(--muted)" }}>
-                            Dir. {director}
-                          </div>
+                          {director && (
+                            <div className="text-[11px] truncate" style={{ color: "var(--muted)" }}>
+                              {director}
+                            </div>
+                          )}
                         </div>
                       </div>
                     </td>
@@ -170,18 +161,18 @@ export function StreamingRadarPage() {
                       const cleanName = (n: string) =>
                         n.replace(/ Store$/i, "").replace(/ Video$/i, "");
                       return (
-                        <td key={code} className="whitespace-nowrap" style={{ padding: "10px 9px" }}>
+                        <td key={code} className="whitespace-nowrap" style={{ padding: "12px 10px" }}>
                           {svod ? (
                             <span className="mv-mark mv-mark-up">
                               {cleanName(svod.providerName)}
                             </span>
                           ) : rent ? (
-                            <span className="mv-mark mv-mark-brand">
-                              {cleanName(rent.providerName)} · VOD
+                            <span className="mv-mark">
+                              {cleanName(rent.providerName)} · Rent
                             </span>
                           ) : (
                             <span className="text-xs" style={{ color: "var(--muted)" }}>
-                              Theatrical
+                              In cinemas
                             </span>
                           )}
                         </td>
@@ -193,10 +184,9 @@ export function StreamingRadarPage() {
                         type="button"
                         onClick={() => setInspectorMovieId(m.id)}
                         className="mv-btn mv-btn-sm"
-                        aria-label={`Inspect ${m.title}`}
+                        aria-label={`Preview ${m.title}`}
                       >
-                        <PanelRightOpen size={12} aria-hidden="true" />
-                        <span>Inspect</span>
+                        Preview
                       </button>
                     </td>
                   </tr>
@@ -204,8 +194,8 @@ export function StreamingRadarPage() {
 
                 {visibleRows.length === 0 && (
                   <tr>
-                    <td colSpan={territories.length + 2} className="py-10 text-center text-xs" style={{ color: "var(--muted)" }}>
-                      No titles in the current trending cycle list active subscription SVOD in {region}. Switch to "All Indexed" to compare global territories.
+                    <td colSpan={territories.length + 2} className="py-12 text-center text-xs" style={{ color: "var(--muted)" }}>
+                      None of the currently featured films list a subscription stream in {regionName} yet. Switch to &ldquo;All Films&rdquo; to compare theatrical and rental availability.
                     </td>
                   </tr>
                 )}

@@ -1,17 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  Activity,
-  ArrowRight,
-  Bookmark,
-  Globe,
-  Grid,
-  List as ListIcon,
-  PanelRightOpen,
-  Play,
-  Plus,
-  Sparkles,
-} from "lucide-react";
+import { ArrowRight, Bookmark, Play, Plus, Sparkles, Star } from "lucide-react";
 import {
   GENRE_BY_ID,
   REGIONS,
@@ -21,50 +10,15 @@ import {
 } from "@movieverse/shared";
 import { api, tmdbImg } from "../lib/api";
 import { useSession } from "../context/SessionContext";
-import { CatalogCollection, type EnrichedMovieItem } from "../components/FilmCard";
-
-/** Precision SVG Circular Score Gauge */
-function ScoreRing({ score }: { score: number }) {
-  const pct = Math.min(100, Math.max(0, Math.round(score * 10)));
-  const r = 18;
-  const c = 2 * Math.PI * r;
-  const dash = (pct / 100) * c;
-  return (
-    <div className="relative inline-grid h-12 w-12 place-items-center shrink-0">
-      <svg width="48" height="48" viewBox="0 0 48 48" aria-hidden="true">
-        <circle cx="24" cy="24" r={r} fill="rgba(15,23,42,0.7)" stroke="rgba(148,163,184,0.25)" strokeWidth="3.2" />
-        <circle
-          cx="24"
-          cy="24"
-          r={r}
-          fill="none"
-          stroke={score >= 7.5 ? "#34D399" : "#60A5FA"}
-          strokeWidth="3.2"
-          strokeLinecap="round"
-          strokeDasharray={`${dash.toFixed(1)} ${c.toFixed(1)}`}
-          transform="rotate(-90 24 24)"
-        />
-      </svg>
-      <span className="absolute font-mono-num text-xs font-bold text-white">
-        {score > 0 ? score.toFixed(1) : "NR"}
-      </span>
-    </div>
-  );
-}
-
-type BoardTab = "recommended" | "trending" | "theatres" | "canon";
+import { PosterShelf } from "../components/FilmCard";
 
 export function DiscoverPage() {
   const {
     user,
     region,
-    viewMode,
-    setViewMode,
     watchlistSet,
-    diaryRatings,
     toggleWatchlist,
     setLogModalMovie,
-    setInspectorMovieId,
     setAuthModal,
     setTrailerModal,
     launchDemo,
@@ -80,7 +34,6 @@ export function DiscoverPage() {
   const [topRated, setTopRated] = useState<MovieSummary[]>([]);
   const [collections, setCollections] = useState<EditorialCollection[]>([]);
   const [tasteRecs, setTasteRecs] = useState<TasteRecommendation[]>([]);
-  const [boardTab, setBoardTab] = useState<BoardTab>("trending");
   const [openingTrailer, setOpeningTrailer] = useState(false);
 
   useEffect(() => {
@@ -98,7 +51,7 @@ export function DiscoverPage() {
         setCollections(res.collections);
       })
       .catch(() => {
-        if (alive) toast("Could not load catalog telemetry", "error");
+        if (alive) toast("Could not load catalog", "error");
       })
       .finally(() => {
         if (alive) setLoading(false);
@@ -111,16 +64,13 @@ export function DiscoverPage() {
   useEffect(() => {
     if (!user) {
       setTasteRecs([]);
-      if (boardTab === "recommended") setBoardTab("trending");
       return;
     }
     let alive = true;
     api
       .taste()
       .then((res) => {
-        if (!alive) return;
-        setTasteRecs(res.recommendations);
-        if (res.recommendations.length > 0) setBoardTab("recommended");
+        if (alive) setTasteRecs(res.recommendations);
       })
       .catch(() => {});
     return () => {
@@ -130,11 +80,6 @@ export function DiscoverPage() {
 
   const active = spotlight[spotIdx] || spotlight[0] || null;
   const regionLabel = REGIONS.find((r) => r.code === region)?.name || region;
-  const diaryCount = Object.keys(diaryRatings).length;
-  const highestScore = Math.max(
-    0,
-    ...[...trending, ...topRated].map((m) => m.voteAverage || 0)
-  );
 
   const playActiveTrailer = async (movie: MovieSummary) => {
     setOpeningTrailer(true);
@@ -143,131 +88,20 @@ export function DiscoverPage() {
       if (res.movie.trailer) {
         setTrailerModal({ title: movie.title, video: res.movie.trailer });
       } else {
-        toast("No official YouTube trailer indexed for this title yet");
+        toast("No official trailer available yet for this title");
       }
     } catch {
-      toast("Could not fetch trailer metadata", "error");
+      toast("Could not load trailer", "error");
     } finally {
       setOpeningTrailer(false);
     }
   };
 
-  const activeTabItems: EnrichedMovieItem[] =
-    boardTab === "recommended" && tasteRecs.length > 0
-      ? tasteRecs.map((r) => ({
-          movie: r.movie,
-          matchScore: r.matchScore,
-          reasons: r.reasons,
-        }))
-      : boardTab === "theatres"
-        ? nowPlaying.map((movie) => ({ movie }))
-        : boardTab === "canon"
-          ? topRated.map((movie) => ({ movie }))
-          : trending.map((movie) => ({ movie }));
-
   return (
-    <div className="space-y-5">
-      {/* 1. Executive Board Header (Beacon / Enuona Precision Cadence) */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="h-display text-2xl sm:text-[28px]">
-            Cinema Intelligence · {regionLabel} ({region})
-          </h1>
-          <p className="mt-1 text-xs sm:text-[13.5px]" style={{ color: "var(--muted)" }}>
-            Edge-cached TMDB catalog, 6-territory SVOD availability radar, and cosine-similarity taste vectors.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Link to="/radar" className="mv-btn">
-            <Globe size={14} aria-hidden="true" />
-            <span>6-Region Radar</span>
-          </Link>
-          {user ? (
-            <Link to="/taste" className="mv-btn mv-btn-primary">
-              <Activity size={14} aria-hidden="true" />
-              <span>Taste Vector Lab</span>
-            </Link>
-          ) : (
-            <button
-              type="button"
-              disabled={busyAuth}
-              onClick={() => void launchDemo()}
-              className="mv-btn mv-btn-primary"
-            >
-              <Sparkles size={14} aria-hidden="true" />
-              <span>Open Demo Workspace</span>
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* 2. 5-Card Enterprise Telemetry KPI Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-        <div className="mv-card p-3.5">
-          <div className="text-xs font-medium" style={{ color: "var(--muted)" }}>
-            Active Territory
-          </div>
-          <div className="mt-1 font-mono-num text-xl font-bold" style={{ color: "var(--up)" }}>
-            {region} · Live
-          </div>
-          <div className="mt-0.5 text-[11px]" style={{ color: "var(--muted)" }}>
-            {regionLabel} SVOD &amp; Cinema
-          </div>
-        </div>
-
-        <div className="mv-card p-3.5">
-          <div className="text-xs font-medium" style={{ color: "var(--muted)" }}>
-            Titles in Window
-          </div>
-          <div className="mt-1 font-mono-num text-xl font-bold">
-            {trending.length + nowPlaying.length || 30}
-          </div>
-          <div className="mt-0.5 text-[11px]" style={{ color: "var(--muted)" }}>
-            Trending &amp; theatrical cycle
-          </div>
-        </div>
-
-        <div className="mv-card p-3.5">
-          <div className="text-xs font-medium" style={{ color: "var(--muted)" }}>
-            Peak Consensus
-          </div>
-          <div className="mt-1 font-mono-num text-xl font-bold">
-            {highestScore ? `${highestScore.toFixed(1)} / 10` : "8.5 / 10"}
-          </div>
-          <div className="mt-0.5 text-[11px]" style={{ color: "var(--muted)" }}>
-            Verified audience index
-          </div>
-        </div>
-
-        <div className="mv-card p-3.5">
-          <div className="text-xs font-medium" style={{ color: "var(--muted)" }}>
-            Screenings Logged
-          </div>
-          <div className="mt-1 font-mono-num text-xl font-bold">
-            {user ? diaryCount : "Demo Ready"}
-          </div>
-          <div className="mt-0.5 text-[11px]" style={{ color: "var(--muted)" }}>
-            {user ? "Half-star diary entries" : "1-click sandbox available"}
-          </div>
-        </div>
-
-        <div className="mv-card p-3.5 col-span-2 sm:col-span-1">
-          <div className="text-xs font-medium" style={{ color: "var(--muted)" }}>
-            Watchlist Queue
-          </div>
-          <div className="mt-1 font-mono-num text-xl font-bold">
-            {watchlistSet.size}
-          </div>
-          <div className="mt-0.5 text-[11px]" style={{ color: "var(--muted)" }}>
-            Saved across territories
-          </div>
-        </div>
-      </div>
-
-      {/* 3. Widescreen Obsidian Cinema Stage (.cinema-stage — Dark Island in Both Light & Dark Modes) */}
+    <div className="space-y-10 sm:space-y-12">
+      {/* 1. Direct Widescreen Feature Cinema Stage (Zero Stat Boxes Above) */}
       {active ? (
-        <section aria-label="Featured Cinema Stage" className="cinema-stage">
+        <section aria-label="Featured film" className="cinema-stage">
           {tmdbImg(active.backdropPath || active.posterPath, "w1280") && (
             <img
               src={tmdbImg(active.backdropPath || active.posterPath, "w1280")!}
@@ -276,299 +110,378 @@ export function DiscoverPage() {
               className="absolute inset-0 h-full w-full object-cover object-center opacity-75"
             />
           )}
-          <div className="cinema-stage-scrim relative z-10 p-5 sm:p-7 lg:p-8">
-            <div className="max-w-2xl space-y-3.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <span
-                  className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-mono-num text-[11px] font-semibold"
-                  style={{
-                    background: "rgba(37, 87, 214, 0.32)",
-                    color: "#BFDBFE",
-                    border: "1px solid rgba(96, 165, 250, 0.4)",
-                  }}
-                >
-                  STAGE 0{spotIdx + 1} / 0{spotlight.length}
-                </span>
-                <span
-                  className="rounded-md px-2.5 py-1 font-mono-num text-[11px] font-medium"
-                  style={{
-                    background: "rgba(15, 23, 42, 0.78)",
-                    color: "#CBD5E1",
-                    border: "1px solid rgba(148, 163, 184, 0.25)",
-                  }}
-                >
-                  {active.releaseYear || "2026"} · {regionLabel} Window
-                </span>
-                {active.genreIds.slice(0, 3).map((gid) =>
+
+          <div className="cinema-stage-scrim relative z-10 flex min-h-[370px] sm:min-h-[440px] flex-col justify-end p-5 sm:p-8 lg:p-10">
+            <div className="max-w-2xl space-y-3">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
+                <span className="font-medium text-white">Featured in {regionLabel}</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono-num">{active.releaseYear || "2026"}</span>
+                {active.genreIds.slice(0, 2).map((gid) =>
                   GENRE_BY_ID[gid] ? (
-                    <span
-                      key={gid}
-                      className="rounded-md px-2 py-1 text-[11px] font-medium"
-                      style={{
-                        background: "rgba(15, 23, 42, 0.78)",
-                        color: "#E2E8F0",
-                        border: "1px solid rgba(148, 163, 184, 0.22)",
-                      }}
-                    >
-                      {GENRE_BY_ID[gid]}
-                    </span>
+                    <span key={gid}>· {GENRE_BY_ID[gid]}</span>
                   ) : null
+                )}
+                {active.voteAverage > 0 && (
+                  <span className="inline-flex items-center gap-1 font-mono-num text-amber-300 font-semibold">
+                    · <Star size={11} fill="currentColor" aria-hidden="true" />
+                    {active.voteAverage.toFixed(1)}
+                  </span>
                 )}
               </div>
 
-              <div className="flex items-center gap-3.5">
-                <ScoreRing score={active.voteAverage} />
-                <h2
-                  className="h-display text-white"
-                  style={{ fontSize: "clamp(26px, 3.6vw, 42px)" }}
-                >
-                  {active.title}
-                </h2>
-              </div>
-
-              <p
-                className="text-xs sm:text-[14px] leading-relaxed line-clamp-3"
-                style={{ color: "#CBD5E1" }}
+              <h1
+                className="h-display text-white"
+                style={{ fontSize: "clamp(26px, 4vw, 46px)" }}
               >
+                {active.title}
+              </h1>
+
+              <p className="m-0 text-xs sm:text-[14.5px] leading-relaxed line-clamp-2 sm:line-clamp-3 text-slate-200/90 max-w-xl">
                 {active.overview}
               </p>
 
-              <div className="pt-1 flex flex-wrap items-center gap-2">
+              <div className="pt-1.5 flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <button
                   type="button"
                   disabled={openingTrailer}
                   onClick={() => void playActiveTrailer(active)}
-                  className="inline-flex items-center gap-2 rounded-lg px-4 h-9 text-xs font-semibold cursor-pointer border-0"
-                  style={{ background: "#2557D6", color: "#FFFFFF" }}
+                  className="inline-flex items-center gap-1.5 rounded-full px-3.5 sm:px-4.5 h-9 sm:h-9.5 text-xs sm:text-[13px] font-semibold cursor-pointer border-0"
+                  style={{ background: "#FFFFFF", color: "#0B0D11" }}
                 >
-                  <Play size={13} fill="currentColor" aria-hidden="true" />
-                  <span>Watch Trailer</span>
+                  <Play size={12} fill="currentColor" aria-hidden="true" />
+                  <span>Trailer</span>
                 </button>
 
                 <Link
                   to={`/movie/${active.id}`}
-                  className="inline-flex items-center gap-1.5 rounded-lg px-3.5 h-9 text-xs font-semibold no-underline"
+                  className="inline-flex items-center gap-1 rounded-full px-3.5 sm:px-4 h-9 sm:h-9.5 text-xs sm:text-[13px] font-medium no-underline"
                   style={{
-                    background: "rgba(255,255,255,0.12)",
+                    background: "rgba(255, 255, 255, 0.14)",
                     color: "#FFFFFF",
-                    border: "1px solid rgba(255,255,255,0.22)",
+                    border: "1px solid rgba(255, 255, 255, 0.22)",
+                    backdropFilter: "blur(8px)",
                   }}
                 >
-                  <span>Full Dossier</span>
-                  <ArrowRight size={13} aria-hidden="true" />
+                  <span>Details</span>
+                  <ArrowRight size={12} aria-hidden="true" />
                 </Link>
-
-                <button
-                  type="button"
-                  onClick={() => setInspectorMovieId(active.id)}
-                  className="inline-flex items-center gap-1.5 rounded-lg px-3 h-9 text-xs font-medium cursor-pointer"
-                  style={{
-                    background: "rgba(15,23,42,0.78)",
-                    color: "#E2E8F0",
-                    border: "1px solid rgba(148,163,184,0.28)",
-                  }}
-                >
-                  <PanelRightOpen size={13} aria-hidden="true" />
-                  <span>Quick Inspect</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => (user ? setLogModalMovie(active) : setAuthModal("login"))}
-                  className="inline-flex items-center gap-1.5 rounded-lg px-3 h-9 text-xs font-medium cursor-pointer"
-                  style={{
-                    background: "rgba(15,23,42,0.78)",
-                    color: "#E2E8F0",
-                    border: "1px solid rgba(148,163,184,0.28)",
-                  }}
-                >
-                  <Plus size={13} aria-hidden="true" />
-                  <span>Log</span>
-                </button>
 
                 <button
                   type="button"
                   onClick={() => void toggleWatchlist(active)}
                   aria-pressed={watchlistSet.has(active.id)}
-                  className="inline-flex items-center gap-1.5 rounded-lg px-3 h-9 text-xs font-medium cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-full px-3 sm:px-3.5 h-9 sm:h-9.5 text-xs sm:text-[13px] font-medium cursor-pointer"
                   style={{
                     background: watchlistSet.has(active.id)
-                      ? "rgba(37,87,214,0.38)"
-                      : "rgba(15,23,42,0.78)",
+                      ? "rgba(255, 255, 255, 0.26)"
+                      : "rgba(15, 20, 25, 0.65)",
                     color: "#FFFFFF",
-                    border: "1px solid rgba(148,163,184,0.28)",
+                    border: "1px solid rgba(255, 255, 255, 0.2)",
                   }}
                 >
                   <Bookmark
-                    size={13}
+                    size={12}
                     fill={watchlistSet.has(active.id) ? "currentColor" : "none"}
                     aria-hidden="true"
                   />
                   <span>{watchlistSet.has(active.id) ? "Saved" : "Watchlist"}</span>
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => (user ? setLogModalMovie(active) : setAuthModal("login"))}
+                  className="hidden sm:inline-flex items-center gap-1.5 rounded-full px-3.5 h-9.5 text-[13px] font-medium cursor-pointer"
+                  style={{
+                    background: "rgba(15, 20, 25, 0.65)",
+                    color: "#E2E8F0",
+                    border: "1px solid rgba(255, 255, 255, 0.2)",
+                  }}
+                >
+                  <Plus size={13} aria-hidden="true" />
+                  <span>Log Film</span>
+                </button>
               </div>
             </div>
 
-            {/* 5-Slot Interactive Filmstrip Dock */}
-            <div
-              className="mt-6 pt-4 grid grid-cols-2 sm:grid-cols-5 gap-2"
-              style={{ borderTop: "1px solid rgba(148,163,184,0.18)" }}
-              role="tablist"
-              aria-label="Cinema stage selections"
-            >
-              {spotlight.map((s, idx) => {
-                const selected = spotIdx === idx;
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    onClick={() => setSpotIdx(idx)}
-                    className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left cursor-pointer transition-colors"
-                    style={{
-                      background: selected ? "rgba(37, 87, 214, 0.34)" : "rgba(15, 23, 42, 0.72)",
-                      border: selected
-                        ? "1px solid rgba(96, 165, 250, 0.65)"
-                        : "1px solid rgba(148, 163, 184, 0.18)",
-                      color: "#F8FAFC",
-                    }}
-                  >
-                    <span className="font-mono-num text-[11px] font-bold" style={{ color: selected ? "#93C5FD" : "#94A3B8" }}>
-                      0{idx + 1}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-semibold truncate">{s.title}</div>
-                      <div className="font-mono-num text-[10.5px]" style={{ color: "#94A3B8" }}>
-                        {s.releaseYear || "—"} · ★ {s.voteAverage.toFixed(1)}
+            {/* Desktop Sleek Selection Strip / Mobile Clean Pill Dots */}
+            <div className="mt-6 pt-4" style={{ borderTop: "1px solid rgba(255,255,255,0.12)" }}>
+              <div
+                className="hidden sm:grid sm:grid-cols-5 gap-2.5"
+                role="tablist"
+                aria-label="Featured films"
+              >
+                {spotlight.map((s, idx) => {
+                  const selected = spotIdx === idx;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      onClick={() => setSpotIdx(idx)}
+                      className="rounded-xl px-3 py-2 text-left cursor-pointer transition-colors"
+                      style={{
+                        background: selected ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.04)",
+                        border: selected
+                          ? "1px solid rgba(255,255,255,0.38)"
+                          : "1px solid rgba(255,255,255,0.08)",
+                        color: "#FFFFFF",
+                      }}
+                    >
+                      <div className="text-xs font-medium truncate">{s.title}</div>
+                      <div className="mt-0.5 text-[11px] font-mono-num text-slate-300/85">
+                        {s.releaseYear || "—"}
+                        {s.voteAverage > 0 ? ` · ★ ${s.voteAverage.toFixed(1)}` : ""}
                       </div>
-                    </div>
-                  </button>
-                );
-              })}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div
+                className="flex sm:hidden items-center gap-1"
+                role="tablist"
+                aria-label="Featured films"
+              >
+                {spotlight.map((s, idx) => {
+                  const selected = spotIdx === idx;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      aria-label={`Show ${s.title}`}
+                      onClick={() => setSpotIdx(idx)}
+                      className="inline-flex items-center justify-center border-0 bg-transparent cursor-pointer p-0"
+                      style={{ minWidth: 28, minHeight: 28 }}
+                    >
+                      <span
+                        className="block rounded-full transition-all"
+                        style={{
+                          width: selected ? 22 : 7,
+                          height: 5,
+                          background: selected ? "#FFFFFF" : "rgba(255,255,255,0.34)",
+                        }}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </section>
       ) : loading ? (
-        <div className="mv-card h-[340px] animate-pulse" aria-label="Loading cinema stage" />
+        <div className="mv-card h-[380px] animate-pulse" aria-label="Loading featured film" />
       ) : null}
 
-      {/* 4. Interactive Workspace Board (Segmented Feed Tabs + Matrix/Table Switch) */}
-      <section aria-label="Catalog board" className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="mv-seg overflow-x-auto max-w-full" role="tablist" aria-label="Catalog feed">
-            {user && tasteRecs.length > 0 && (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={boardTab === "recommended"}
-                onClick={() => setBoardTab("recommended")}
-              >
-                Taste Matches ({tasteRecs.length})
-              </button>
-            )}
-            <button
-              type="button"
-              role="tab"
-              aria-selected={boardTab === "trending"}
-              onClick={() => setBoardTab("trending")}
-            >
-              Trending ({trending.length})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={boardTab === "theatres"}
-              onClick={() => setBoardTab("theatres")}
-            >
-              In Theatres ({nowPlaying.length})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={boardTab === "canon"}
-              onClick={() => setBoardTab("canon")}
-            >
-              Top Canon ({topRated.length})
-            </button>
-          </div>
+      {/* 2. Calm Quick-Discovery Ribbon */}
+      <nav
+        aria-label="Quick discovery filters"
+        className="flex items-center gap-2 overflow-x-auto pb-1"
+        style={{ scrollbarWidth: "none" }}
+      >
+        <Link to="/radar" className="mv-btn mv-btn-sm">
+          Streaming in {region}
+        </Link>
+        <Link to="/explore?genre=878" className="mv-btn mv-btn-sm">
+          Science Fiction
+        </Link>
+        <Link to="/explore?genre=18" className="mv-btn mv-btn-sm">
+          Drama
+        </Link>
+        <Link to="/explore?genre=53" className="mv-btn mv-btn-sm">
+          Thrillers
+        </Link>
+        <Link to="/explore?minRating=8" className="mv-btn mv-btn-sm">
+          8.0+ Acclaimed
+        </Link>
+        <Link to="/calendar" className="mv-btn mv-btn-sm">
+          Release Calendar
+        </Link>
+        <Link to="/collections" className="mv-btn mv-btn-sm">
+          Curated Collections
+        </Link>
+      </nav>
 
-          <div className="flex items-center gap-2">
-            <div className="sm:hidden mv-seg" role="group" aria-label="Mobile layout switch">
-              <button
-                type="button"
-                aria-pressed={viewMode === "grid"}
-                onClick={() => setViewMode("grid")}
-              >
-                <Grid size={13} aria-hidden="true" />
-                <span>Matrix</span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={viewMode === "table"}
-                onClick={() => setViewMode("table")}
-              >
-                <ListIcon size={13} aria-hidden="true" />
-                <span>Table</span>
-              </button>
-            </div>
-            <Link to="/explore" className="mv-btn mv-btn-sm">
-              <span>Full Catalog Studio</span>
-              <ArrowRight size={13} aria-hidden="true" />
-            </Link>
-          </div>
-        </div>
-
-        {activeTabItems.length > 0 && (
-          <CatalogCollection items={activeTabItems.slice(0, 12)} mode={viewMode} />
-        )}
-      </section>
-
-      {/* 5. Repertory Programs & Curated Archives Strip */}
-      {collections.length > 0 && (
-        <section aria-labelledby="sec-programs" className="pt-2 space-y-3">
-          <div className="flex items-center justify-between">
+      {/* 3. Personalized Taste Shelf (Or Quiet 1-Line Demo Invitation) */}
+      {user && tasteRecs.length > 0 ? (
+        <section aria-labelledby="sec-taste-shelf" className="space-y-4">
+          <div className="flex items-baseline justify-between gap-4">
             <div>
-              <div className="eyebrow-label">Curated Repertory</div>
-              <h2 id="sec-programs" className="mt-0.5 text-lg font-bold">
-                Thematic film programs
+              <h2 id="sec-taste-shelf" className="text-lg sm:text-xl font-semibold">
+                Picked for Your Taste
               </h2>
+              <p className="mt-0.5 mb-0 text-xs" style={{ color: "var(--muted)" }}>
+                Matched from your logged ratings, favorite genres, and directors
+              </p>
             </div>
-            <Link to="/collections" className="mv-btn mv-btn-sm">
-              <span>Open All Programs</span>
+            <Link
+              to="/taste"
+              className="inline-flex items-center gap-1 text-xs font-medium no-underline hover:underline shrink-0"
+              style={{ color: "var(--muted)" }}
+            >
+              <span>Taste profile</span>
               <ArrowRight size={13} aria-hidden="true" />
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
-            {collections.map((col) => (
-              <Link
-                key={col.slug}
-                to={`/collections#${col.slug}`}
-                className="mv-card p-4 no-underline flex flex-col justify-between hover:border-[var(--line-strong)] transition-colors"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="mv-mark mv-mark-brand font-mono-num">{col.accentTag}</span>
-                    <span className="font-mono-num text-[11px]" style={{ color: "var(--muted)" }}>
-                      {col.movies.length} titles
-                    </span>
-                  </div>
-                  <h3 className="mt-2.5 text-sm font-bold">{col.title}</h3>
-                  <p className="mt-1 text-xs line-clamp-2" style={{ color: "var(--muted)" }}>
-                    {col.subtitle}
-                  </p>
-                </div>
-                <div className="mt-3 pt-2.5 flex flex-wrap gap-1" style={{ borderTop: "1px solid var(--line)" }}>
-                  {col.movies.slice(0, 3).map((m) => (
-                    <span key={m.id} className="mv-mark text-[10.5px]">
-                      {m.title}
-                    </span>
-                  ))}
-                </div>
-              </Link>
-            ))}
+          <PosterShelf
+            items={tasteRecs.slice(0, 6).map((r) => ({
+              movie: r.movie,
+              matchScore: r.matchScore,
+              reasons: r.reasons,
+            }))}
+          />
+        </section>
+      ) : !user ? (
+        <div
+          className="mv-card px-5 py-4 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="text-xs sm:text-sm" style={{ color: "var(--ink-2)" }}>
+            <strong style={{ color: "var(--ink)" }}>Personalize your cinema guide.</strong>{" "}
+            Keep a half-star film diary, track watchlists, and unlock tailored recommendations.
           </div>
+          <button
+            type="button"
+            disabled={busyAuth}
+            onClick={() => void launchDemo()}
+            className="mv-btn mv-btn-sm mv-btn-primary"
+          >
+            <Sparkles size={13} aria-hidden="true" />
+            <span>Open Demo Profile</span>
+          </button>
+        </div>
+      ) : null}
+
+      {/* 4. Trending This Week */}
+      {trending.length > 0 && (
+        <section aria-labelledby="sec-trending" className="space-y-4">
+          <div className="flex items-baseline justify-between gap-4">
+            <h2 id="sec-trending" className="text-lg sm:text-xl font-semibold">
+              Trending This Week
+            </h2>
+            <Link
+              to="/explore?sort=popularity.desc"
+              className="inline-flex items-center gap-1 text-xs font-medium no-underline hover:underline shrink-0"
+              style={{ color: "var(--muted)" }}
+            >
+              <span>Browse all</span>
+              <ArrowRight size={13} aria-hidden="true" />
+            </Link>
+          </div>
+          <PosterShelf items={trending.slice(0, 6).map((movie) => ({ movie }))} />
+        </section>
+      )}
+
+      {/* 5. In Cinemas & Streaming Now */}
+      {nowPlaying.length > 0 && (
+        <section aria-labelledby="sec-cinemas" className="space-y-4">
+          <div className="flex items-baseline justify-between gap-4">
+            <div>
+              <h2 id="sec-cinemas" className="text-lg sm:text-xl font-semibold">
+                In Cinemas &amp; New Releases
+              </h2>
+              <p className="mt-0.5 mb-0 text-xs" style={{ color: "var(--muted)" }}>
+                Current theatrical and digital windows in {regionLabel}
+              </p>
+            </div>
+            <Link
+              to="/calendar"
+              className="inline-flex items-center gap-1 text-xs font-medium no-underline hover:underline shrink-0"
+              style={{ color: "var(--muted)" }}
+            >
+              <span>Full calendar</span>
+              <ArrowRight size={13} aria-hidden="true" />
+            </Link>
+          </div>
+          <PosterShelf items={nowPlaying.slice(0, 6).map((movie) => ({ movie }))} />
+        </section>
+      )}
+
+      {/* 6. Curated Editorial Collections (Photographic Cinema Cards) */}
+      {collections.length > 0 && (
+        <section aria-labelledby="sec-collections" className="space-y-4">
+          <div className="flex items-baseline justify-between gap-4">
+            <div>
+              <h2 id="sec-collections" className="text-lg sm:text-xl font-semibold">
+                Curated Collections
+              </h2>
+              <p className="mt-0.5 mb-0 text-xs" style={{ color: "var(--muted)" }}>
+                Hand-picked programs across West African cinema, speculative sci-fi, and festival winners
+              </p>
+            </div>
+            <Link
+              to="/collections"
+              className="inline-flex items-center gap-1 text-xs font-medium no-underline hover:underline shrink-0"
+              style={{ color: "var(--muted)" }}
+            >
+              <span>All collections</span>
+              <ArrowRight size={13} aria-hidden="true" />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {collections.slice(0, 4).map((col) => {
+              const lead = col.movies[0];
+              const bg = lead ? tmdbImg(lead.backdropPath || lead.posterPath, "w780") : null;
+              return (
+                <Link
+                  key={col.slug}
+                  to={`/collections#${col.slug}`}
+                  className="cinema-stage group block no-underline"
+                  style={{ minHeight: 196 }}
+                >
+                  {bg && (
+                    <img
+                      src={bg}
+                      alt=""
+                      aria-hidden="true"
+                      className="absolute inset-0 h-full w-full object-cover opacity-55 transition-transform duration-300 group-hover:scale-[1.03]"
+                    />
+                  )}
+                  <div
+                    className="relative z-10 flex h-full min-h-[196px] flex-col justify-end p-5 sm:p-6"
+                    style={{
+                      background:
+                        "linear-gradient(180deg, rgba(9,11,16,0.18) 0%, rgba(9,11,16,0.88) 100%)",
+                    }}
+                  >
+                    <div className="text-[11px] font-medium text-slate-300">
+                      {col.accentTag} · {col.movies.length} films
+                    </div>
+                    <h3 className="mt-1 text-lg sm:text-xl font-semibold text-white">
+                      {col.title}
+                    </h3>
+                    <p className="mt-1 mb-0 text-xs text-slate-300 line-clamp-2 max-w-lg">
+                      {col.subtitle}
+                    </p>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* 7. Highest-Rated Essential Canon */}
+      {topRated.length > 0 && (
+        <section aria-labelledby="sec-canon" className="space-y-4">
+          <div className="flex items-baseline justify-between gap-4">
+            <h2 id="sec-canon" className="text-lg sm:text-xl font-semibold">
+              Essential All-Time Canon
+            </h2>
+            <Link
+              to="/explore?sort=vote_average.desc"
+              className="inline-flex items-center gap-1 text-xs font-medium no-underline hover:underline shrink-0"
+              style={{ color: "var(--muted)" }}
+            >
+              <span>Explore top rated</span>
+              <ArrowRight size={13} aria-hidden="true" />
+            </Link>
+          </div>
+          <PosterShelf items={topRated.slice(0, 6).map((movie) => ({ movie }))} />
         </section>
       )}
     </div>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { Download, Sparkles } from "lucide-react";
 import type { TasteRecommendation } from "@movieverse/shared";
 import { api } from "../lib/api";
@@ -14,10 +15,6 @@ const RADAR_AXES = [
   { id: 35, label: "Comedy" },
 ] as const;
 
-/**
- * 6-Axis SVG Genre Radar Polygon Chart.
- * Compares user's personal cosine-affinity signature against a balanced baseline.
- */
 function GenreRadarSvg({
   topGenres,
   totalFilms,
@@ -57,9 +54,9 @@ function GenreRadarSvg({
   return (
     <svg
       viewBox="0 0 280 264"
-      className="mx-auto block w-full max-w-[290px]"
+      className="mx-auto block w-full max-w-[280px]"
       role="img"
-      aria-label="Six-axis genre taste radar polygon"
+      aria-label="Six-axis genre taste profile"
     >
       {[0.33, 0.66, 1].map((ring) => (
         <polygon
@@ -83,7 +80,7 @@ function GenreRadarSvg({
               y={ly + 3}
               textAnchor="middle"
               fontSize="10.5"
-              fontWeight="600"
+              fontWeight="560"
               fill="var(--ink-2)"
             >
               {ax.label}
@@ -92,31 +89,28 @@ function GenreRadarSvg({
         );
       })}
 
-      {/* Global Baseline Polygon */}
       <polygon
         points={basePoly}
-        fill="rgba(148, 163, 184, 0.12)"
+        fill="transparent"
         stroke="var(--muted)"
-        strokeWidth="1.2"
-        strokeDasharray="4 3"
+        strokeWidth="1"
+        strokeDasharray="3 3"
       />
 
-      {/* User Taste Vector Polygon */}
       <polygon
         points={userPoly}
-        fill="rgba(37, 87, 214, 0.24)"
-        stroke="var(--brand)"
-        strokeWidth="2.2"
+        fill="var(--brand-soft)"
+        stroke="var(--ink)"
+        strokeWidth="2"
       />
       {values.map((v, i) => {
         const [x, y] = pt(i, v);
-        return <circle key={i} cx={x} cy={y} r="3.5" fill="var(--brand)" />;
+        return <circle key={i} cx={x} cy={y} r="3.2" fill="var(--ink)" />;
       })}
     </svg>
   );
 }
 
-/** 16-Week Screening Contribution Heatmap */
 function ScreeningCadenceHeatmap({ diaryDates }: { diaryDates: string[] }) {
   const counts = useMemo(() => {
     const m = new Map<string, number>();
@@ -142,21 +136,20 @@ function ScreeningCadenceHeatmap({ diaryDates }: { diaryDates: string[] }) {
         className="grid gap-1"
         style={{ gridTemplateColumns: "repeat(16, minmax(0, 1fr))" }}
         role="img"
-        aria-label="16-week screening cadence heatmap"
+        aria-label="16-week viewing rhythm"
       >
         {cells.map((c) => (
           <div
             key={c.date}
-            title={`${c.date}: ${c.count} screening${c.count === 1 ? "" : "s"}`}
+            title={`${c.date}: ${c.count} film${c.count === 1 ? "" : "s"}`}
             className="aspect-square rounded-[3px]"
             style={{
               background:
                 c.count >= 2
-                  ? "var(--brand)"
+                  ? "var(--ink)"
                   : c.count === 1
-                    ? "color-mix(in srgb, var(--brand) 62%, var(--surface))"
+                    ? "color-mix(in srgb, var(--ink) 55%, var(--surface))"
                     : "var(--raised)",
-              border: "1px solid var(--line)",
             }}
           />
         ))}
@@ -197,13 +190,10 @@ export function TasteGraphPage() {
 
   if (!user) {
     return (
-      <div className="mv-card mx-auto max-w-2xl p-8 text-center space-y-4">
-        <div className="eyebrow-label">Cosine-Similarity Telemetry</div>
-        <h1 className="h-display text-2xl sm:text-3xl">
-          Taste Vector Lab &amp; 6-Axis Genre Radar
-        </h1>
-        <p className="mx-auto max-w-lg text-xs sm:text-sm" style={{ color: "var(--muted)" }}>
-          Open the 1-click Demo Workspace to inspect a live 6-axis genre polygon, 16-week screening cadence matrix, half-star distribution, and mathematical cosine film recommendations.
+      <div className="mv-card mx-auto max-w-xl p-8 sm:p-10 text-center space-y-4 mt-4">
+        <h1 className="h-display text-2xl sm:text-3xl">Your Taste Profile</h1>
+        <p className="mx-auto max-w-md text-xs sm:text-sm leading-relaxed" style={{ color: "var(--muted)" }}>
+          Open the 1-click Demo Profile to explore a live genre signature, viewing rhythm, rating distribution, and personalized film recommendations.
         </p>
         <div className="flex flex-wrap justify-center gap-2.5 pt-1">
           <button
@@ -213,7 +203,7 @@ export function TasteGraphPage() {
             className="mv-btn mv-btn-primary"
           >
             <Sparkles size={14} aria-hidden="true" />
-            <span>Launch 1-Click Demo Workspace</span>
+            <span>Open Demo Profile</span>
           </button>
           <button type="button" onClick={() => setAuthModal("login")} className="mv-btn">
             Sign in
@@ -226,66 +216,62 @@ export function TasteGraphPage() {
   const maxHist = Math.max(1, ...Object.values(analytics?.ratingHistogram || { "1": 1 }));
 
   return (
-    <div className="space-y-5">
-      <header className="flex flex-wrap items-start justify-between gap-4">
+    <div className="space-y-7">
+      {/* Calm Unified Header (Matches Library — Zero KPI Boxes) */}
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="eyebrow-label">Explainable Cosine-Vector Engine</div>
-          <h1 className="h-display mt-1 text-2xl sm:text-[28px]">
-            Taste Intelligence · {user.name}
-          </h1>
-          <p className="mt-1 text-xs sm:text-[13.5px]" style={{ color: "var(--muted)" }}>
-            Computed live from {analytics?.totalFilmsLogged ?? 0} diary screenings, {analytics?.favoritesCount ?? 0} favorites, and auteur weights.
-          </p>
+          <h1 className="h-display text-2xl sm:text-3xl">{user.name}&apos;s Taste Profile</h1>
+          <div
+            className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono-num"
+            style={{ color: "var(--muted)" }}
+          >
+            <span>{analytics?.totalFilmsLogged ?? 0} films logged</span>
+            <span>·</span>
+            <span>{analytics?.totalHoursWatched ?? 0}h watched</span>
+            <span>·</span>
+            <span>{analytics?.averageRatingStars ?? 0} ★ average</span>
+            <span>·</span>
+            <span>{analytics?.rewatchCount ?? 0} rewatches</span>
+          </div>
         </div>
 
         <a
           href="/api/v1/library/diary/export.csv"
           download="movieverse-diary.csv"
-          className="mv-btn"
+          className="mv-btn mv-btn-sm"
         >
-          <Download size={14} aria-hidden="true" />
-          <span>Export Letterboxd CSV</span>
+          <Download size={13} aria-hidden="true" />
+          <span>Export CSV</span>
         </a>
       </header>
 
-      {/* 5-KPI Telemetry Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-        {[
-          ["Logged Screenings", analytics?.totalFilmsLogged ?? 0, "Verified diary rows"],
-          ["Total Runtime", `${analytics?.totalHoursWatched ?? 0} h`, "Cumulative cinema hours"],
-          ["Mean Score", `${analytics?.averageRatingStars ?? 0} ★`, "Half-star precision"],
-          ["Rewatches", analytics?.rewatchCount ?? 0, "Repeat screenings"],
-          ["Favorites", analytics?.favoritesCount ?? 0, "2.4x vector boost"],
-        ].map(([k, v, s]) => (
-          <div key={String(k)} className="mv-card p-3.5">
-            <div className="text-xs font-medium" style={{ color: "var(--muted)" }}>
-              {k}
-            </div>
-            <div className="mt-1 font-mono-num text-xl font-bold">{v}</div>
-            <div className="mt-0.5 text-[11px]" style={{ color: "var(--muted)" }}>
-              {s}
-            </div>
-          </div>
-        ))}
-      </div>
+      {/* Shared Library Underline Navigation */}
+      <nav className="mv-tabs" aria-label="Library sections">
+        <Link to="/journal?tab=diary">Diary</Link>
+        <Link to="/journal?tab=watchlist">Watchlist</Link>
+        <Link to="/taste" aria-current="page">
+          Taste Profile
+        </Link>
+        <Link to="/journal?tab=favorites">Favorites &amp; Settings</Link>
+      </nav>
 
-      {/* 3-Column Visual Intelligence Matrix */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <section aria-label="Six-axis genre radar" className="mv-card lg:col-span-4 p-5">
-          <div className="flex items-center justify-between mb-2">
-            <h2 className="text-sm font-bold">6-Axis Genre Signature</h2>
-            <span className="mv-mark mv-mark-brand font-mono-num">Cosine Vector</span>
-          </div>
+      {/* Calm 3-Panel Taste Insights */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <section aria-label="Genre signature" className="mv-card lg:col-span-4 p-6">
+          <h2 className="text-sm font-semibold mb-2">Genre Signature</h2>
           <GenreRadarSvg
             topGenres={analytics?.topGenres || []}
             totalFilms={analytics?.totalFilmsLogged || 0}
           />
         </section>
 
-        <section aria-label="Score distribution and cadence" className="mv-card lg:col-span-5 p-5 flex flex-col justify-between space-y-5">
+        <section
+          aria-label="Rating curve and viewing rhythm"
+          className="mv-card lg:col-span-5 p-6 flex flex-col justify-between space-y-6"
+        >
           <div>
             <div className="flex items-center justify-between mb-2">
-              <h2 className="text-sm font-bold">Half-Star Score Distribution</h2>
+              <h2 className="text-sm font-semibold">Rating Curve</h2>
               <span className="font-mono-num text-xs" style={{ color: "var(--muted)" }}>
                 0.5 ★ – 5.0 ★
               </span>
@@ -299,12 +285,12 @@ export function TasteGraphPage() {
                     <span className="text-[10px] font-mono-num" style={{ color: "var(--muted)" }}>
                       {count || ""}
                     </span>
-                    <div className="w-full h-16 flex items-end rounded bg-[var(--raised)] overflow-hidden">
+                    <div className="w-full h-16 flex items-end rounded-sm bg-[var(--raised)] overflow-hidden">
                       <div
                         style={{
                           height: `${count ? pct : 0}%`,
                           width: "100%",
-                          background: "var(--brand)",
+                          background: "var(--ink)",
                         }}
                       />
                     </div>
@@ -318,39 +304,41 @@ export function TasteGraphPage() {
           </div>
 
           <div className="pt-4" style={{ borderTop: "1px solid var(--line)" }}>
-            <h3 className="text-xs font-bold mb-2">16-Week Screening Cadence</h3>
+            <h3 className="text-xs font-semibold mb-2.5">Viewing Rhythm</h3>
             <ScreeningCadenceHeatmap diaryDates={diaryDates} />
           </div>
         </section>
 
-        <section aria-label="Auteur affinity" className="mv-card lg:col-span-3 p-5">
-          <h2 className="text-sm font-bold mb-1">Auteur Affinity Weights</h2>
-          <p className="text-[11.5px] mb-3" style={{ color: "var(--muted)" }}>
-            Directors boosting candidate match scores (+16% prior)
+        <section aria-label="Favorite directors" className="mv-card lg:col-span-3 p-6">
+          <h2 className="text-sm font-semibold mb-1">Directors You Return To</h2>
+          <p className="text-xs mb-3.5" style={{ color: "var(--muted)" }}>
+            Most watched filmmakers in your diary
           </p>
           <div className="space-y-2">
             {(analytics?.topDirectors || []).map((d) => (
               <div
                 key={d.name}
-                className="flex items-center justify-between rounded-lg px-3 py-2 text-xs"
-                style={{ background: "var(--raised)", border: "1px solid var(--line)" }}
+                className="flex items-center justify-between rounded-xl px-3 py-2 text-xs"
+                style={{ background: "var(--raised)" }}
               >
-                <span className="font-semibold truncate pr-2">{d.name}</span>
-                <span className="mv-mark font-mono-num">{d.count}x</span>
+                <span className="font-medium truncate pr-2">{d.name}</span>
+                <span className="font-mono-num" style={{ color: "var(--muted)" }}>
+                  {d.count} {d.count === 1 ? "film" : "films"}
+                </span>
               </div>
             ))}
           </div>
         </section>
       </div>
 
-      {/* Explainable Recommendations Matrix / Table */}
+      {/* Recommendations Shaped Around Your Taste */}
       {!loading && recs.length > 0 && (
-        <section aria-label="Vector-ranked recommendations" className="space-y-3 pt-2">
+        <section aria-label="Recommended films" className="space-y-4 pt-2">
           <div>
-            <div className="eyebrow-label">Scored Candidates</div>
-            <h2 className="mt-0.5 text-lg font-bold">
-              Unseen films ranked by cosine similarity
-            </h2>
+            <h2 className="text-lg font-semibold">Picked for Your Taste</h2>
+            <p className="mt-0.5 mb-0 text-xs" style={{ color: "var(--muted)" }}>
+              Unseen films ranked from your genre, decade, and director preferences
+            </p>
           </div>
           <CatalogCollection
             items={recs.map((r) => ({

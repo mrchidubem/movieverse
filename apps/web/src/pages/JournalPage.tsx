@@ -1,22 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import {
-  Activity,
-  Bookmark,
-  BookOpen,
-  Download,
-  LogOut,
-  PanelRightOpen,
-  Plus,
-  Settings,
-  Sparkles,
-  Star,
-  Trash2,
-} from "lucide-react";
+import { Download, LogOut, Plus, Sparkles, Star, Trash2 } from "lucide-react";
 import { GENRES, REGIONS, type TasteRecommendation } from "@movieverse/shared";
 import { api } from "../lib/api";
 import { useSession } from "../context/SessionContext";
-import { FilmCard } from "../components/FilmCard";
+import { FilmCard, PosterShelf } from "../components/FilmCard";
 import { PosterArtwork } from "../components/PosterArtwork";
 
 export type JournalTab = "diary" | "watchlist" | "favorites" | "stats";
@@ -49,9 +37,6 @@ export function JournalPage({ defaultTab = "diary" }: { defaultTab?: JournalTab 
     averageRatingStars: number;
     rewatchCount: number;
     favoritesCount: number;
-    ratingHistogram: Record<string, number>;
-    topGenres: { id: number; name: string; count: number; avgStars: number }[];
-    topDirectors: { name: string; count: number }[];
   } | null>(null);
   const [recs, setRecs] = useState<TasteRecommendation[]>([]);
   const [diary, setDiary] = useState<Awaited<ReturnType<typeof api.diary>>["entries"]>([]);
@@ -59,7 +44,6 @@ export function JournalPage({ defaultTab = "diary" }: { defaultTab?: JournalTab 
   const [favorites, setFavorites] = useState<Awaited<ReturnType<typeof api.favorites>>["items"]>([]);
   const [loading, setLoading] = useState(false);
 
-  // Profile editor state
   const [profName, setProfName] = useState("");
   const [profBio, setProfBio] = useState("");
   const [profRegion, setProfRegion] = useState("NG");
@@ -82,7 +66,7 @@ export function JournalPage({ defaultTab = "diary" }: { defaultTab?: JournalTab 
       setWatchlist(wlRes.items);
       setFavorites(favRes.items);
     } catch {
-      toast("Could not refresh library workspace", "error");
+      toast("Could not refresh library", "error");
     } finally {
       setLoading(false);
     }
@@ -100,58 +84,27 @@ export function JournalPage({ defaultTab = "diary" }: { defaultTab?: JournalTab 
 
   if (!user) {
     return (
-      <div className="space-y-6">
-        <div className="mv-card p-6 sm:p-10">
-          <div className="max-w-2xl space-y-4">
-            <span className="mv-mark mv-mark-brand font-mono-num">Personal Screening Ledger</span>
-            <h1 className="h-display text-2xl sm:text-4xl">
-              Film Diary, Watchlist &amp; Portable CSV Ledger
-            </h1>
-            <p className="m-0 text-xs sm:text-sm leading-relaxed" style={{ color: "var(--muted)" }}>
-              Log theatrical and SVOD screenings with 0.5-star precision, maintain a territory-aware Watchlist, export Letterboxd-compatible CSVs, and synchronize your 6-axis Taste Radar.
-            </p>
-            <div className="pt-1 flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                disabled={busyAuth}
-                onClick={() => void launchDemo()}
-                className="mv-btn mv-btn-primary"
-              >
-                <Sparkles size={14} aria-hidden="true" />
-                <span>Launch 1-Click Demo Workspace</span>
-              </button>
-              <button type="button" onClick={() => setAuthModal("login")} className="mv-btn">
-                Sign in with email
-              </button>
-              <button type="button" onClick={() => setAuthModal("register")} className="mv-btn">
-                Create workspace
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {[
-            [
-              "Half-Star Screening Ledger",
-              "0.5 ★ – 5.0 ★ precision with screening date, rewatch flag, spoiler guard, and critical format notes.",
-            ],
-            [
-              "Portable Letterboxd CSV",
-              "Zero lock-in: 1-click standards-compliant CSV export of your entire screening history at any time.",
-            ],
-            [
-              "Explainable Cosine Taste Sync",
-              "Every logged screening updates your 6-axis genre polygon and unseen recommendation match scores.",
-            ],
-          ].map(([title, desc]) => (
-            <div key={title} className="mv-card p-4">
-              <div className="text-sm font-bold">{title}</div>
-              <p className="mt-1 mb-0 text-xs leading-relaxed" style={{ color: "var(--muted)" }}>
-                {desc}
-              </p>
-            </div>
-          ))}
+      <div className="mv-card mx-auto max-w-xl p-8 sm:p-10 text-center space-y-4 mt-4">
+        <h1 className="h-display text-2xl sm:text-3xl">Your Film Library</h1>
+        <p className="mx-auto max-w-md text-xs sm:text-sm leading-relaxed" style={{ color: "var(--muted)" }}>
+          Keep a half-star film diary, save titles to your Watchlist, export Letterboxd CSVs, and see recommendations shaped around your taste.
+        </p>
+        <div className="pt-1 flex flex-wrap items-center justify-center gap-2.5">
+          <button
+            type="button"
+            disabled={busyAuth}
+            onClick={() => void launchDemo()}
+            className="mv-btn mv-btn-primary"
+          >
+            <Sparkles size={14} aria-hidden="true" />
+            <span>Open Demo Profile</span>
+          </button>
+          <button type="button" onClick={() => setAuthModal("login")} className="mv-btn">
+            Sign in
+          </button>
+          <button type="button" onClick={() => setAuthModal("register")} className="mv-btn">
+            Create account
+          </button>
         </div>
       </div>
     );
@@ -162,7 +115,7 @@ export function JournalPage({ defaultTab = "diary" }: { defaultTab?: JournalTab 
       await api.deleteDiary(id);
       await refreshLibraryStatus();
       await loadAll();
-      toast("Removed screening entry");
+      toast("Removed diary entry");
     } catch {
       toast("Could not delete entry", "error");
     }
@@ -181,7 +134,7 @@ export function JournalPage({ defaultTab = "diary" }: { defaultTab?: JournalTab 
       updateUserState(res.user);
       setRegion(res.user.region);
       await loadAll();
-      toast("Updated workspace preferences");
+      toast("Saved preferences");
     } catch (err) {
       toast(err instanceof Error ? err.message : "Could not update profile", "error");
     } finally {
@@ -190,116 +143,89 @@ export function JournalPage({ defaultTab = "diary" }: { defaultTab?: JournalTab 
   };
 
   return (
-    <div className="space-y-6">
-      {/* Workspace Identity Header */}
-      <header className="mv-card p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
+    <div className="space-y-7">
+      {/* Calm Single-Header Summary (Zero KPI Boxes) */}
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="mv-mark mv-mark-brand font-mono-num">
-              {user.isDemo ? "Sandboxed Demo Workspace" : "Verified Archive"}
-            </span>
-            <span className="text-xs font-mono-num" style={{ color: "var(--muted)" }}>
-              @{user.handle} · Territory {user.region}
-            </span>
+          <h1 className="h-display text-2xl sm:text-3xl">{user.name}</h1>
+          <div
+            className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono-num"
+            style={{ color: "var(--muted)" }}
+          >
+            <span>@{user.handle}</span>
+            <span>·</span>
+            <span>{analytics?.totalFilmsLogged ?? diary.length} films logged</span>
+            <span>·</span>
+            <span>{analytics?.totalHoursWatched ?? 0}h watched</span>
+            {analytics?.averageRatingStars ? (
+              <>
+                <span>·</span>
+                <span>{analytics.averageRatingStars} ★ avg</span>
+              </>
+            ) : null}
           </div>
-          <h1 className="h-display mt-2 text-2xl sm:text-3xl">{user.name}&apos;s Screening Library</h1>
           {user.bio && (
-            <p className="mt-1 mb-0 max-w-2xl text-xs sm:text-sm" style={{ color: "var(--muted)" }}>
+            <p className="mt-2 mb-0 max-w-xl text-xs sm:text-sm font-sans" style={{ color: "var(--ink-2)" }}>
               {user.bio}
             </p>
           )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Link to="/taste" className="mv-btn">
-            <Activity size={14} style={{ color: "var(--brand)" }} aria-hidden="true" />
-            <span>6-Axis Taste Radar</span>
-          </Link>
           <a
             href="/api/v1/library/diary/export.csv"
             download="movieverse-diary.csv"
-            className="mv-btn"
+            className="mv-btn mv-btn-sm"
           >
-            <Download size={14} aria-hidden="true" />
+            <Download size={13} aria-hidden="true" />
             <span>Export CSV</span>
           </a>
-          <button type="button" onClick={() => void logout()} className="mv-btn">
-            <LogOut size={14} aria-hidden="true" />
+          <button type="button" onClick={() => void logout()} className="mv-btn mv-btn-sm">
+            <LogOut size={13} aria-hidden="true" />
             <span>Sign out</span>
           </button>
         </div>
       </header>
 
-      {/* 5-KPI Telemetry Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-        {[
-          ["Screenings Logged", analytics?.totalFilmsLogged ?? diary.length, "Chronological ledger"],
-          ["Runtime Watched", `${analytics?.totalHoursWatched ?? 0}h`, "Cumulative hours"],
-          ["Mean Score", `${analytics?.averageRatingStars ?? 0} ★`, "0.5–5.0 scale"],
-          ["Watchlist Queue", watchlist.length, "Saved to screen"],
-          ["All-Time Shelf", favorites.length, "Essential canon"],
-        ].map(([label, val, sub]) => (
-          <div key={String(label)} className="mv-card p-3.5">
-            <div className="eyebrow-label">{label}</div>
-            <div className="mt-1 font-mono-num text-xl font-bold">{val}</div>
-            <div className="mt-0.5 text-[11px]" style={{ color: "var(--muted)" }}>
-              {sub}
-            </div>
-          </div>
-        ))}
-      </div>
+      {/* Clean Underline Tabs */}
+      <nav className="mv-tabs" aria-label="Library sections">
+        <button
+          type="button"
+          aria-current={activeTab === "diary" ? "page" : undefined}
+          onClick={() => setSearchParams({ tab: "diary" })}
+        >
+          Diary ({diary.length})
+        </button>
+        <button
+          type="button"
+          aria-current={activeTab === "watchlist" ? "page" : undefined}
+          onClick={() => setSearchParams({ tab: "watchlist" })}
+        >
+          Watchlist ({watchlist.length})
+        </button>
+        <Link to="/taste">Taste Profile</Link>
+        <button
+          type="button"
+          aria-current={activeTab === "favorites" || activeTab === "stats" ? "page" : undefined}
+          onClick={() => setSearchParams({ tab: "favorites" })}
+        >
+          Favorites &amp; Settings ({favorites.length})
+        </button>
+      </nav>
 
-      {/* Segmented Domain Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" aria-label="Library sections" className="mv-seg flex-wrap">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "diary"}
-            onClick={() => setSearchParams({ tab: "diary" })}
-          >
-            <BookOpen size={13} aria-hidden="true" />
-            <span>Film Diary ({diary.length})</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "watchlist"}
-            onClick={() => setSearchParams({ tab: "watchlist" })}
-          >
-            <Bookmark size={13} aria-hidden="true" />
-            <span>Watchlist ({watchlist.length})</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "favorites" || activeTab === "stats"}
-            onClick={() => setSearchParams({ tab: "favorites" })}
-          >
-            <Settings size={13} aria-hidden="true" />
-            <span>Favorites &amp; Preferences ({favorites.length})</span>
-          </button>
-        </div>
-
-        <Link to="/explore" className="mv-btn mv-btn-sm">
-          <Plus size={13} aria-hidden="true" />
-          <span>Find Film to Log</span>
-        </Link>
-      </div>
-
-      {/* TAB 1: Enterprise Chronological Screening Ledger */}
+      {/* TAB 1: Chronological Film Diary */}
       {activeTab === "diary" && (
-        <section aria-label="Chronological film diary">
+        <section aria-label="Film diary">
           {loading ? (
             <div className="mv-card h-44 animate-pulse" />
           ) : diary.length === 0 ? (
             <div className="mv-card p-10 text-center">
-              <h2 className="text-lg font-bold">No screenings logged yet</h2>
+              <h2 className="text-base font-semibold">Your film diary is empty</h2>
               <p className="mt-1 mb-4 text-xs" style={{ color: "var(--muted)" }}>
-                Open any film in the Catalog Studio and click + Log Screening to build your ledger.
+                Browse the catalog and log your first film with a half-star rating.
               </p>
               <Link to="/explore" className="mv-btn mv-btn-primary">
-                Open Catalog Studio
+                Browse Films
               </Link>
             </div>
           ) : (
@@ -308,11 +234,11 @@ export function JournalPage({ defaultTab = "diary" }: { defaultTab?: JournalTab 
                 <table className="mv-table">
                   <thead>
                     <tr>
-                      <th>Screened On</th>
+                      <th>Date</th>
                       <th>Film</th>
                       <th>Director</th>
-                      <th>Score</th>
-                      <th>Critical Notes</th>
+                      <th>Rating</th>
+                      <th>Notes</th>
                       <th style={{ textAlign: "right" }}>Actions</th>
                     </tr>
                   </thead>
@@ -321,13 +247,17 @@ export function JournalPage({ defaultTab = "diary" }: { defaultTab?: JournalTab 
                       <tr key={e.id}>
                         <td className="font-mono-num text-xs whitespace-nowrap" style={{ color: "var(--muted)" }}>
                           <div>{e.watchedOn}</div>
-                          {e.rewatch && <span className="mv-mark mt-1">Rewatch</span>}
+                          {e.rewatch && (
+                            <span className="text-[10.5px]" style={{ color: "var(--muted)" }}>
+                              Rewatch
+                            </span>
+                          )}
                         </td>
                         <td>
                           <div className="flex items-center gap-3 min-w-[190px]">
                             <Link
                               to={`/movie/${e.movieId}`}
-                              className="w-8 shrink-0 overflow-hidden rounded"
+                              className="w-8 shrink-0 overflow-hidden rounded-md"
                               style={{ border: "1px solid var(--line)" }}
                             >
                               <PosterArtwork path={e.posterPath} title={e.title} year={e.releaseYear} />
@@ -358,7 +288,7 @@ export function JournalPage({ defaultTab = "diary" }: { defaultTab?: JournalTab 
                             </span>
                           ) : (
                             <span className="text-xs" style={{ color: "var(--muted)" }}>
-                              Logged
+                              Watched
                             </span>
                           )}
                         </td>
@@ -376,10 +306,9 @@ export function JournalPage({ defaultTab = "diary" }: { defaultTab?: JournalTab 
                               type="button"
                               onClick={() => setInspectorMovieId(e.movieId)}
                               className="mv-btn mv-btn-sm"
-                              aria-label={`Inspect ${e.title}`}
+                              aria-label={`Preview ${e.title}`}
                             >
-                              <PanelRightOpen size={12} aria-hidden="true" />
-                              <span>Inspect</span>
+                              Preview
                             </button>
                             <button
                               type="button"
@@ -403,17 +332,17 @@ export function JournalPage({ defaultTab = "diary" }: { defaultTab?: JournalTab 
         </section>
       )}
 
-      {/* TAB 2: Territory-Aware Watchlist Queue */}
+      {/* TAB 2: Watchlist */}
       {activeTab === "watchlist" && (
         <section aria-label="Saved watchlist">
           {watchlist.length === 0 ? (
             <div className="mv-card p-10 text-center">
-              <h2 className="text-lg font-bold">Your Watchlist queue is empty</h2>
+              <h2 className="text-base font-semibold">Nothing in your Watchlist yet</h2>
               <p className="mt-1 mb-4 text-xs" style={{ color: "var(--muted)" }}>
-                Bookmark upcoming theatrical or SVOD titles from the Streaming Radar or Catalog Studio.
+                Save upcoming releases or streaming picks from any poster.
               </p>
-              <Link to="/radar" className="mv-btn mv-btn-primary">
-                Open 6-Territory Streaming Radar
+              <Link to="/explore" className="mv-btn mv-btn-primary">
+                Browse Films
               </Link>
             </div>
           ) : (
@@ -437,43 +366,30 @@ export function JournalPage({ defaultTab = "diary" }: { defaultTab?: JournalTab 
                   <article key={w.movieId} className="mv-card p-4 flex items-center gap-4">
                     <Link
                       to={`/movie/${w.movieId}`}
-                      className="w-14 shrink-0 overflow-hidden rounded-lg"
+                      className="w-13 shrink-0 overflow-hidden rounded-lg"
                       style={{ border: "1px solid var(--line)" }}
                     >
                       <PosterArtwork path={w.posterPath} title={w.title} />
                     </Link>
                     <div className="flex-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {w.priority === "high" && (
-                          <span className="mv-mark mv-mark-brand font-mono-num">High Priority</span>
-                        )}
-                        <span className="text-xs font-mono-num" style={{ color: "var(--muted)" }}>
-                          {w.releaseDate?.slice(0, 4) || "—"}
-                          {w.director ? ` · Dir. ${w.director}` : ""}
-                        </span>
-                      </div>
                       <Link
                         to={`/movie/${w.movieId}`}
-                        className="mt-1 block font-bold truncate no-underline hover:underline"
+                        className="block font-semibold truncate no-underline hover:underline"
                         style={{ color: "var(--ink)" }}
                       >
                         {w.title}
                       </Link>
+                      <div className="mt-0.5 text-xs font-mono-num" style={{ color: "var(--muted)" }}>
+                        {w.releaseDate?.slice(0, 4) || "—"}
+                        {w.director ? ` · ${w.director}` : ""}
+                      </div>
                       {w.note && (
-                        <p className="mt-0.5 mb-0 text-xs truncate" style={{ color: "var(--muted)" }}>
+                        <p className="mt-1 mb-0 text-xs truncate" style={{ color: "var(--ink-2)" }}>
                           {w.note}
                         </p>
                       )}
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setInspectorMovieId(w.movieId)}
-                        className="mv-btn mv-btn-sm"
-                        aria-label={`Inspect ${w.title}`}
-                      >
-                        Inspect
-                      </button>
                       <button
                         type="button"
                         onClick={() => setLogModalMovie(asSummary)}
@@ -485,13 +401,11 @@ export function JournalPage({ defaultTab = "diary" }: { defaultTab?: JournalTab 
                       </button>
                       <button
                         type="button"
-                        onClick={() =>
-                          void toggleWatchlist(asSummary).then(() => loadAll())
-                        }
+                        onClick={() => void toggleWatchlist(asSummary).then(() => loadAll())}
                         className="mv-iconbtn"
                         style={{ width: 30, height: 30 }}
                         aria-label={`Remove ${w.title} from Watchlist`}
-                        title="Remove from Watchlist"
+                        title="Remove"
                       >
                         <Trash2 size={13} aria-hidden="true" />
                       </button>
@@ -504,23 +418,18 @@ export function JournalPage({ defaultTab = "diary" }: { defaultTab?: JournalTab 
         </section>
       )}
 
-      {/* TAB 3: All-Time Favorites, Taste Preview & Workspace Settings */}
+      {/* TAB 3: Favorites & Profile Settings */}
       {(activeTab === "favorites" || activeTab === "stats") && (
-        <div className="space-y-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <section aria-label="Favorite films" className="lg:col-span-7 space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-lg font-bold">All-Time Favorites Shelf ({favorites.length})</h2>
-                <Link to="/taste" className="text-xs font-semibold no-underline hover:underline" style={{ color: "var(--brand-ink)" }}>
-                  View Full Taste Radar →
-                </Link>
-              </div>
+        <div className="space-y-10">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            <section aria-label="Favorite films" className="lg:col-span-7 space-y-4">
+              <h2 className="text-base font-semibold">All-Time Favorites ({favorites.length})</h2>
               {favorites.length === 0 ? (
                 <div className="mv-card p-8 text-xs" style={{ color: "var(--muted)" }}>
-                  Click the heart icon on any film card to pin it to your permanent shelf.
+                  Mark any film as a Favorite on its film page to keep it on your shelf.
                 </div>
               ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
                   {favorites.map((f) => (
                     <FilmCard
                       key={f.movieId}
@@ -546,14 +455,11 @@ export function JournalPage({ defaultTab = "diary" }: { defaultTab?: JournalTab 
 
             <section aria-label="Profile preferences" className="lg:col-span-5">
               <form onSubmit={saveProfile} className="mv-card p-5 space-y-4">
-                <div>
-                  <div className="eyebrow-label">Workspace Configuration</div>
-                  <h2 className="mt-1 text-lg font-bold">Territory &amp; Taste Seed</h2>
-                </div>
+                <h2 className="text-base font-semibold">Profile &amp; Preferences</h2>
 
                 <div>
                   <label htmlFor="mv-prof-name" className="mb-1 block text-xs font-medium">
-                    Display name
+                    Name
                   </label>
                   <input
                     id="mv-prof-name"
@@ -567,17 +473,17 @@ export function JournalPage({ defaultTab = "diary" }: { defaultTab?: JournalTab 
 
                 <div>
                   <label htmlFor="mv-prof-region" className="mb-1 block text-xs font-medium">
-                    Default streaming territory
+                    Home country
                   </label>
                   <select
                     id="mv-prof-region"
                     value={profRegion}
                     onChange={(e) => setProfRegion(e.target.value)}
-                    className="mv-select font-mono-num"
+                    className="mv-select"
                   >
                     {REGIONS.map((r) => (
                       <option key={r.code} value={r.code}>
-                        {r.code} · {r.name}
+                        {r.name} ({r.code})
                       </option>
                     ))}
                   </select>
@@ -585,7 +491,7 @@ export function JournalPage({ defaultTab = "diary" }: { defaultTab?: JournalTab 
 
                 <div>
                   <label htmlFor="mv-prof-bio" className="mb-1 block text-xs font-medium">
-                    Curatorial bio &amp; notes
+                    Bio
                   </label>
                   <textarea
                     id="mv-prof-bio"
@@ -598,9 +504,7 @@ export function JournalPage({ defaultTab = "diary" }: { defaultTab?: JournalTab 
                 </div>
 
                 <div>
-                  <span className="mb-1.5 block text-xs font-medium">
-                    Seed genres (weights your cosine-similarity radar)
-                  </span>
+                  <span className="mb-1.5 block text-xs font-medium">Favorite genres</span>
                   <div className="flex flex-wrap gap-1.5">
                     {GENRES.slice(0, 12).map((g) => {
                       const on = profGenres.includes(g.id);
@@ -616,9 +520,9 @@ export function JournalPage({ defaultTab = "diary" }: { defaultTab?: JournalTab 
                           }
                           className="mv-btn mv-btn-sm"
                           style={{
-                            background: on ? "var(--brand-soft)" : "var(--surface)",
-                            color: on ? "var(--brand-ink)" : "var(--ink-2)",
-                            borderColor: on ? "var(--brand-line)" : "var(--line)",
+                            background: on ? "var(--brand)" : "var(--surface)",
+                            color: on ? "var(--on-brand)" : "var(--ink-2)",
+                            borderColor: on ? "var(--brand)" : "var(--line)",
                           }}
                         >
                           {g.name}
@@ -629,28 +533,22 @@ export function JournalPage({ defaultTab = "diary" }: { defaultTab?: JournalTab 
                 </div>
 
                 <button type="submit" disabled={savingProf} className="mv-btn mv-btn-primary w-full">
-                  Save Workspace Preferences
+                  Save Preferences
                 </button>
               </form>
             </section>
           </div>
 
           {recs.length > 0 && (
-            <section aria-label="Taste recommendations" className="space-y-3">
-              <div>
-                <div className="eyebrow-label">Cosine-Similarity Engine</div>
-                <h2 className="mt-0.5 text-lg font-bold">Unseen Matches From Your Ledger</h2>
-              </div>
-              <div className="mv-film-grid">
-                {recs.slice(0, 6).map((r) => (
-                  <FilmCard
-                    key={r.movie.id}
-                    movie={r.movie}
-                    matchScore={r.matchScore}
-                    reasons={r.reasons}
-                  />
-                ))}
-              </div>
+            <section aria-label="Taste recommendations" className="space-y-4">
+              <h2 className="text-base font-semibold">Recommended for You</h2>
+              <PosterShelf
+                items={recs.slice(0, 6).map((r) => ({
+                  movie: r.movie,
+                  matchScore: r.matchScore,
+                  reasons: r.reasons,
+                }))}
+              />
             </section>
           )}
         </div>

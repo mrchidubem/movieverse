@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Bookmark, Heart, PanelRightOpen, Plus, Star } from "lucide-react";
+import { Bookmark, Eye, Plus, Star } from "lucide-react";
 import { GENRE_BY_ID, type MovieSummary } from "@movieverse/shared";
 import { useSession } from "../context/SessionContext";
 import { PosterArtwork } from "./PosterArtwork";
@@ -10,6 +10,10 @@ export interface EnrichedMovieItem {
   reasons?: string[];
 }
 
+/**
+ * Poster-Pure Cinema Card (Apple TV / MUBI / Letterboxd Patron Restraint).
+ * Clean 2:3 artwork + subtle floating quick actions + calm typography underneath.
+ */
 export function FilmCard({
   movie,
   matchScore,
@@ -21,10 +25,8 @@ export function FilmCard({
 }) {
   const {
     watchlistSet,
-    favoriteSet,
     diaryRatings,
     toggleWatchlist,
-    toggleFavorite,
     setLogModalMovie,
     setInspectorMovieId,
     user,
@@ -32,15 +34,14 @@ export function FilmCard({
   } = useSession();
 
   const inWatchlist = watchlistSet.has(movie.id);
-  const isFav = favoriteSet.has(movie.id);
   const myHalf = diaryRatings[movie.id];
   const year = movie.releaseYear || (movie.releaseDate ? movie.releaseDate.slice(0, 4) : "—");
   const primaryGenre = movie.genreIds?.[0] ? GENRE_BY_ID[movie.genreIds[0]] : null;
 
   return (
-    <article className="mv-card flex flex-col overflow-hidden transition-transform duration-150 hover:-translate-y-0.5">
-      <div className="relative">
-        <Link to={`/movie/${movie.id}`} className="block overflow-hidden">
+    <article className="mv-poster-card flex flex-col min-w-0">
+      <div className="mv-poster-frame">
+        <Link to={`/movie/${movie.id}`} className="block">
           <PosterArtwork
             path={movie.posterPath}
             title={movie.title}
@@ -51,8 +52,19 @@ export function FilmCard({
 
         {matchScore !== undefined && (
           <span
-            className="mv-mark mv-mark-up font-mono-num"
-            style={{ position: "absolute", top: 8, left: 8, boxShadow: "0 2px 6px rgba(0,0,0,0.35)" }}
+            className="font-mono-num"
+            style={{
+              position: "absolute",
+              top: 8,
+              left: 8,
+              padding: "2px 7px",
+              borderRadius: 999,
+              fontSize: "10.5px",
+              fontWeight: 600,
+              background: "rgba(10, 104, 71, 0.9)",
+              color: "#FFFFFF",
+              backdropFilter: "blur(6px)",
+            }}
           >
             {matchScore}% match
           </span>
@@ -60,126 +72,132 @@ export function FilmCard({
 
         {myHalf ? (
           <span
-            className="mv-mark mv-mark-warn font-mono-num"
-            style={{ position: "absolute", top: 8, right: 8, boxShadow: "0 2px 6px rgba(0,0,0,0.35)" }}
-            title="Your logged diary rating"
+            className="font-mono-num"
+            style={{
+              position: "absolute",
+              top: 8,
+              right: 8,
+              padding: "2px 7px",
+              borderRadius: 999,
+              fontSize: "10.5px",
+              fontWeight: 600,
+              background: "rgba(15, 20, 25, 0.82)",
+              color: "#FBBF24",
+              backdropFilter: "blur(6px)",
+            }}
+            title="Your logged rating"
           >
             {(myHalf / 2).toFixed(1)} ★
           </span>
         ) : null}
-      </div>
 
-      <div className="flex flex-1 flex-col justify-between p-3">
-        <div>
-          <Link
-            to={`/movie/${movie.id}`}
-            className="block font-semibold leading-snug line-clamp-1 no-underline hover:underline"
-            style={{ color: "var(--ink)", fontSize: "13.5px" }}
-            title={movie.title}
-          >
-            {movie.title}
-          </Link>
-
-          <div
-            className="mt-1 flex items-center gap-1.5 text-[11.5px] font-mono-num"
-            style={{ color: "var(--muted)" }}
-          >
-            <span>{year}</span>
-            {primaryGenre && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="font-sans truncate">{primaryGenre}</span>
-              </>
-            )}
-            {movie.voteAverage > 0 && (
-              <span className="ml-auto inline-flex items-center gap-1 font-semibold" style={{ color: "var(--ink)" }}>
-                <Star size={11} fill="currentColor" style={{ color: "var(--warn)" }} aria-hidden="true" />
-                {movie.voteAverage.toFixed(1)}
-              </span>
-            )}
-          </div>
-
-          {reasons && reasons.length > 0 && (
-            <p
-              className="mt-1.5 mb-0 text-[11px] leading-snug line-clamp-2"
-              style={{ color: "var(--muted)" }}
-            >
-              {reasons[0]}
-            </p>
-          )}
-        </div>
-
-        {/* Precision Action Bar (Inspect · Log · Watchlist · Favorite) */}
-        <div
-          className="mt-2.5 pt-2 flex items-center justify-between gap-1"
-          style={{ borderTop: "1px solid var(--line)" }}
-        >
-          <button
-            type="button"
-            onClick={() => setInspectorMovieId(movie.id)}
-            className="mv-btn mv-btn-sm flex-1"
-            style={{ height: 29, padding: "0 7px", fontSize: "11.5px" }}
-            aria-label={`Inspect ${movie.title}`}
-            title="Open split quick-inspector"
-          >
-            <PanelRightOpen size={12} aria-hidden="true" />
-            <span>Inspect</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => (user ? setLogModalMovie(movie) : setAuthModal("login"))}
-            className="mv-iconbtn"
-            style={{ width: 29, height: 29 }}
-            aria-label={`Log ${movie.title} in Diary`}
-            title="Log screening in Diary"
-          >
-            <Plus size={13} aria-hidden="true" />
-          </button>
-
+        {/* Subtle Floating Quick Actions (Hover on Desktop, Clean Corner on Touch) */}
+        <div className="mv-poster-actions">
           <button
             type="button"
             onClick={() => void toggleWatchlist(movie)}
             aria-pressed={inWatchlist}
-            aria-label={inWatchlist ? `Remove ${movie.title} from Watchlist` : `Save ${movie.title} to Watchlist`}
+            aria-label={
+              inWatchlist
+                ? `Remove ${movie.title} from Watchlist`
+                : `Save ${movie.title} to Watchlist`
+            }
             title={inWatchlist ? "In Watchlist" : "Save to Watchlist"}
-            className="mv-iconbtn"
-            style={{
-              width: 29,
-              height: 29,
-              color: inWatchlist ? "var(--brand)" : "var(--muted)",
-              borderColor: inWatchlist ? "var(--brand-line)" : "var(--line)",
-              background: inWatchlist ? "var(--brand-soft)" : "var(--surface)",
-            }}
+            className="mv-glass-pill"
+            style={
+              inWatchlist
+                ? { background: "#F3F4F6", color: "#0B0D11", borderColor: "#FFFFFF" }
+                : undefined
+            }
           >
             <Bookmark size={13} fill={inWatchlist ? "currentColor" : "none"} aria-hidden="true" />
           </button>
 
           <button
             type="button"
-            onClick={() => void toggleFavorite(movie)}
-            aria-pressed={isFav}
-            aria-label={isFav ? `Remove ${movie.title} from Favorites` : `Add ${movie.title} to Favorites`}
-            title={isFav ? "Favorited" : "Favorite"}
-            className="mv-iconbtn"
-            style={{
-              width: 29,
-              height: 29,
-              color: isFav ? "var(--down)" : "var(--muted)",
-              borderColor: isFav ? "var(--down-line)" : "var(--line)",
-              background: isFav ? "var(--down-soft)" : "var(--surface)",
-            }}
+            onClick={() => (user ? setLogModalMovie(movie) : setAuthModal("login"))}
+            aria-label={`Log ${movie.title}`}
+            title="Log or rate film"
+            className="mv-glass-pill"
           >
-            <Heart size={13} fill={isFav ? "currentColor" : "none"} aria-hidden="true" />
+            <Plus size={14} aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setInspectorMovieId(movie.id)}
+            aria-label={`Quick view ${movie.title}`}
+            title="Quick preview"
+            className="mv-glass-pill"
+          >
+            <Eye size={13} aria-hidden="true" />
           </button>
         </div>
+      </div>
+
+      {/* Calm Caption Below Poster */}
+      <div className="pt-2.5 px-0.5 min-w-0">
+        <Link
+          to={`/movie/${movie.id}`}
+          className="block font-medium leading-snug line-clamp-1 no-underline hover:underline"
+          style={{ color: "var(--ink)", fontSize: "13.75px" }}
+          title={movie.title}
+        >
+          {movie.title}
+        </Link>
+
+        <div
+          className="mt-0.5 flex items-center gap-1.5 text-xs font-mono-num"
+          style={{ color: "var(--muted)" }}
+        >
+          <span>{year}</span>
+          {primaryGenre && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="font-sans truncate">{primaryGenre}</span>
+            </>
+          )}
+          {movie.voteAverage > 0 && (
+            <span className="ml-auto inline-flex items-center gap-0.5">
+              <Star size={10.5} fill="currentColor" style={{ color: "var(--warn)" }} aria-hidden="true" />
+              {movie.voteAverage.toFixed(1)}
+            </span>
+          )}
+        </div>
+
+        {reasons && reasons[0] && (
+          <p
+            className="mt-1 mb-0 text-[11.5px] leading-snug line-clamp-1"
+            style={{ color: "var(--muted)" }}
+          >
+            {reasons[0]}
+          </p>
+        )}
       </div>
     </article>
   );
 }
 
 /**
- * Dual-Mode Enterprise Collection View (Poster Matrix <-> Telemetry Data Table).
+ * Native Touch Snap Shelf on Mobile (< 768px) & 6-Up Editorial Shelf on Desktop.
+ */
+export function PosterShelf({ items }: { items: EnrichedMovieItem[] }) {
+  return (
+    <div className="mv-shelf">
+      {items.slice(0, 6).map((it) => (
+        <FilmCard
+          key={it.movie.id}
+          movie={it.movie}
+          matchScore={it.matchScore}
+          reasons={it.reasons}
+        />
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Dual-Mode Collection View (Poster Grid <-> Clean Editorial List).
  */
 export function CatalogCollection({
   items,
@@ -222,10 +240,9 @@ export function CatalogCollection({
               <th style={{ width: 44 }}>#</th>
               <th>Film</th>
               <th>Year</th>
-              <th>Genres</th>
-              <th>Consensus</th>
-              {items.some((x) => x.matchScore !== undefined) && <th>Taste Match</th>}
-              <th>Status</th>
+              <th>Genre</th>
+              <th>Rating</th>
+              {items.some((x) => x.matchScore !== undefined) && <th>Match</th>}
               <th style={{ textAlign: "right" }}>Actions</th>
             </tr>
           </thead>
@@ -233,7 +250,6 @@ export function CatalogCollection({
             {items.map(({ movie: m, matchScore, reasons }, idx) => {
               const myHalf = diaryRatings[m.id];
               const inWl = watchlistSet.has(m.id);
-              const pct = Math.min(100, Math.max(8, Math.round(m.voteAverage * 10)));
               return (
                 <tr key={m.id}>
                   <td className="font-mono-num text-xs" style={{ color: "var(--muted)" }}>
@@ -243,7 +259,7 @@ export function CatalogCollection({
                     <div className="flex items-center gap-3 min-w-[200px]">
                       <Link
                         to={`/movie/${m.id}`}
-                        className="w-8 shrink-0 overflow-hidden rounded"
+                        className="w-9 shrink-0 overflow-hidden rounded-md"
                         style={{ border: "1px solid var(--line)" }}
                       >
                         <PosterArtwork path={m.posterPath} title={m.title} />
@@ -257,45 +273,38 @@ export function CatalogCollection({
                           {m.title}
                         </Link>
                         {reasons?.[0] ? (
-                          <span className="text-[11.5px] block truncate max-w-[290px]" style={{ color: "var(--muted)" }}>
+                          <span className="text-xs block truncate max-w-[300px]" style={{ color: "var(--muted)" }}>
                             {reasons[0]}
                           </span>
                         ) : m.director ? (
-                          <span className="text-[11.5px] block truncate" style={{ color: "var(--muted)" }}>
-                            Dir. {m.director}
+                          <span className="text-xs block truncate" style={{ color: "var(--muted)" }}>
+                            Directed by {m.director}
                           </span>
                         ) : null}
                       </div>
                     </div>
                   </td>
-                  <td className="font-mono-num text-xs" style={{ color: "var(--ink-2)" }}>
+                  <td className="font-mono-num text-xs" style={{ color: "var(--muted)" }}>
                     {m.releaseYear || m.releaseDate?.slice(0, 4) || "—"}
                   </td>
                   <td>
-                    <div className="flex flex-wrap gap-1">
-                      {m.genreIds.slice(0, 2).map((gid) =>
-                        GENRE_BY_ID[gid] ? (
-                          <span key={gid} className="mv-mark">
-                            {GENRE_BY_ID[gid]}
-                          </span>
-                        ) : null
-                      )}
-                    </div>
+                    <span className="text-xs" style={{ color: "var(--ink-2)" }}>
+                      {m.genreIds
+                        .slice(0, 2)
+                        .map((gid) => GENRE_BY_ID[gid])
+                        .filter(Boolean)
+                        .join(", ") || "—"}
+                    </span>
                   </td>
                   <td>
-                    <div className="flex items-center gap-2 min-w-[110px]">
-                      <div
-                        className="h-1.5 w-14 rounded-full overflow-hidden"
-                        style={{ background: "var(--raised)" }}
-                      >
-                        <div
-                          className="h-full rounded-full"
-                          style={{ width: `${pct}%`, background: "var(--brand)" }}
-                        />
-                      </div>
-                      <span className="font-mono-num text-xs font-semibold">
-                        {m.voteAverage > 0 ? m.voteAverage.toFixed(1) : "—"}
-                      </span>
+                    <div className="inline-flex items-center gap-1.5 font-mono-num text-xs">
+                      <Star size={11} fill="currentColor" style={{ color: "var(--warn)" }} aria-hidden="true" />
+                      <span className="font-semibold">{m.voteAverage > 0 ? m.voteAverage.toFixed(1) : "—"}</span>
+                      {myHalf ? (
+                        <span className="mv-mark mv-mark-warn ml-1">
+                          You {(myHalf / 2).toFixed(1)}★
+                        </span>
+                      ) : null}
                     </div>
                   </td>
                   {items.some((x) => x.matchScore !== undefined) && (
@@ -310,27 +319,14 @@ export function CatalogCollection({
                     </td>
                   )}
                   <td>
-                    {myHalf ? (
-                      <span className="mv-mark mv-mark-warn font-mono-num">
-                        Logged {(myHalf / 2).toFixed(1)}★
-                      </span>
-                    ) : inWl ? (
-                      <span className="mv-mark mv-mark-brand">Watchlist</span>
-                    ) : (
-                      <span className="text-xs" style={{ color: "var(--muted)" }}>
-                        Unwatched
-                      </span>
-                    )}
-                  </td>
-                  <td>
                     <div className="flex items-center justify-end gap-1.5">
                       <button
                         type="button"
                         onClick={() => setInspectorMovieId(m.id)}
                         className="mv-btn mv-btn-sm"
-                        aria-label={`Inspect ${m.title}`}
+                        aria-label={`Preview ${m.title}`}
                       >
-                        Inspect
+                        Preview
                       </button>
                       <button
                         type="button"
@@ -350,7 +346,8 @@ export function CatalogCollection({
                         style={{
                           width: 30,
                           height: 30,
-                          color: inWl ? "var(--brand)" : "var(--muted)",
+                          color: inWl ? "var(--ink)" : "var(--muted)",
+                          background: inWl ? "var(--raised)" : "var(--surface)",
                         }}
                       >
                         <Bookmark size={13} fill={inWl ? "currentColor" : "none"} aria-hidden="true" />

@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   CheckCircle2,
   Copy,
-  PanelRightOpen,
   Plus,
   Search,
   ShieldCheck,
@@ -18,7 +17,7 @@ import { useSession } from "../context/SessionContext";
 import { PosterArtwork } from "../components/PosterArtwork";
 
 /* ============================================================================
- * 1. SHA-256 Sealed Film Ballots Directory (/lists)
+ * 1. Curated & Ranked Film Lists (/lists)
  * ============================================================================ */
 export function ListsIndexPage() {
   const { user, setAuthModal, launchDemo, busyAuth, toast } = useSession();
@@ -61,23 +60,22 @@ export function ListsIndexPage() {
         isPublic: true,
         isRanked,
       });
-      toast(`Created sealed ballot "${title}"`);
+      toast(`Created list "${title}"`);
       navigate(`/lists/${created.slug}`);
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Could not create ballot", "error");
+      toast(err instanceof Error ? err.message : "Could not create list", "error");
     } finally {
       setCreating(false);
     }
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="eyebrow-label">Library · Cryptographically Verifiable Canon</div>
-          <h1 className="h-display mt-1 text-2xl sm:text-3xl">SHA-256 Sealed Film Ballots</h1>
-          <p className="mt-1 mb-0 text-xs sm:text-sm max-w-2xl" style={{ color: "var(--muted)" }}>
-            Assemble numbered festival ballots, director retrospectives, and canonical watch-orders backed by browser-verifiable SHA-256 integrity seals.
+          <h1 className="h-display text-2xl sm:text-3xl">Curated Lists</h1>
+          <p className="mt-1 mb-0 text-xs sm:text-sm" style={{ color: "var(--muted)" }}>
+            Personal rankings, director retrospectives, and watch-orders you can share anywhere.
           </p>
         </div>
         {!user && (
@@ -85,23 +83,23 @@ export function ListsIndexPage() {
             type="button"
             disabled={busyAuth}
             onClick={() => void launchDemo()}
-            className="mv-btn mv-btn-primary"
+            className="mv-btn mv-btn-primary mv-btn-sm"
           >
-            <Sparkles size={14} aria-hidden="true" />
-            <span>Open Demo Ballots</span>
+            <Sparkles size={13} aria-hidden="true" />
+            <span>Open Demo Lists</span>
           </button>
         )}
       </header>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-8 space-y-3.5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-7">
+        <div className="lg:col-span-8 space-y-4">
           {loading ? (
             <div className="mv-card h-48 animate-pulse" />
           ) : lists.length === 0 ? (
             <div className="mv-card p-10 text-center">
-              <h2 className="text-lg font-bold">No public or personal ballots created yet</h2>
+              <h2 className="text-base font-semibold">No lists created yet</h2>
               <p className="mt-1 mb-4 text-xs" style={{ color: "var(--muted)" }}>
-                Assemble a new ranked ballot on the right, or provision the 1-click Demo Workspace to inspect a pre-sealed West African &amp; Sci-Fi canon ballot.
+                Start a new list on the right, or open the Demo Profile to browse a pre-curated list.
               </p>
               {!user && (
                 <button
@@ -110,7 +108,7 @@ export function ListsIndexPage() {
                   onClick={() => void launchDemo()}
                   className="mv-btn mv-btn-primary"
                 >
-                  Launch Demo Workspace
+                  Open Demo Profile
                 </button>
               )}
             </div>
@@ -119,25 +117,18 @@ export function ListsIndexPage() {
               <Link
                 key={l.id}
                 to={`/lists/${l.slug}`}
-                className="mv-card p-5 block no-underline transition-colors hover:border-[var(--line-strong)]"
+                className="mv-card p-5 sm:p-6 block no-underline transition-colors hover:border-[var(--line-strong)]"
                 style={{ color: "var(--ink)" }}
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="mv-mark mv-mark-brand font-mono-num">
-                      {l.isRanked ? "Ranked Ballot" : "Curated Index"} · {l.itemCount} films
-                    </span>
-                    <span className="mv-mark mv-mark-up font-mono-num">
-                      <ShieldCheck size={12} aria-hidden="true" />
-                      SHA-256 Sealed
-                    </span>
-                  </div>
-                  <span className="text-xs font-mono-num" style={{ color: "var(--muted)" }}>
-                    Curator: {l.ownerName}
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs" style={{ color: "var(--muted)" }}>
+                  <span>
+                    {l.isRanked ? "Ranked list" : "Curated list"} · {l.itemCount}{" "}
+                    {l.itemCount === 1 ? "film" : "films"}
                   </span>
+                  <span>Curated by {l.ownerName}</span>
                 </div>
 
-                <h2 className="mt-2.5 text-lg sm:text-xl font-bold">{l.title}</h2>
+                <h2 className="mt-1.5 text-lg sm:text-xl font-semibold">{l.title}</h2>
                 {l.description && (
                   <p className="mt-1 mb-0 text-xs sm:text-sm line-clamp-2" style={{ color: "var(--muted)" }}>
                     {l.description}
@@ -145,12 +136,16 @@ export function ListsIndexPage() {
                 )}
 
                 {l.previews.length > 0 && (
-                  <div className="mt-3.5 flex flex-wrap gap-1.5">
-                    {l.previews.map((p, idx) => (
-                      <span key={p.movieId} className="mv-mark font-mono-num">
-                        {l.isRanked ? `${String(idx + 1).padStart(2, "0")}. ` : ""}
-                        <span className="font-sans font-medium">{p.title}</span>
-                      </span>
+                  <div className="mt-4 flex items-center gap-2.5 overflow-x-auto">
+                    {l.previews.slice(0, 5).map((p) => (
+                      <div
+                        key={p.movieId}
+                        className="w-12 shrink-0 overflow-hidden rounded-md"
+                        style={{ border: "1px solid var(--line)" }}
+                        title={p.title}
+                      >
+                        <PosterArtwork path={p.posterPath} title={p.title} />
+                      </div>
                     ))}
                   </div>
                 )}
@@ -159,17 +154,14 @@ export function ListsIndexPage() {
           )}
         </div>
 
-        {/* Assemble New Ballot Form */}
+        {/* Create New List Form */}
         <div className="lg:col-span-4">
           <form onSubmit={onCreate} className="mv-card p-5 space-y-3.5">
-            <div>
-              <div className="eyebrow-label">New Permalink Ballot</div>
-              <h2 className="mt-1 text-lg font-bold">Assemble Film Ballot</h2>
-            </div>
+            <h2 className="text-base font-semibold">Start a New List</h2>
 
             <div>
               <label htmlFor="mv-lst-title" className="mb-1 block text-xs font-medium">
-                Ballot title
+                Title
               </label>
               <input
                 id="mv-lst-title"
@@ -178,14 +170,14 @@ export function ListsIndexPage() {
                 maxLength={100}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. 21st-Century Lagos & Speculative Canon"
+                placeholder="e.g. Essential West African Cinema"
                 className="mv-input"
               />
             </div>
 
             <div>
               <label htmlFor="mv-lst-desc" className="mb-1 block text-xs font-medium">
-                Curatorial thesis
+                Description
               </label>
               <textarea
                 id="mv-lst-desc"
@@ -193,7 +185,7 @@ export function ListsIndexPage() {
                 maxLength={500}
                 value={desc}
                 onChange={(e) => setDesc(e.target.value)}
-                placeholder="Document ranking criteria, screening format, or programming thesis…"
+                placeholder="What connects these films?"
                 className="mv-textarea"
               />
             </div>
@@ -204,12 +196,12 @@ export function ListsIndexPage() {
                 checked={isRanked}
                 onChange={(e) => setIsRanked(e.target.checked)}
               />
-              <span>Enforce strict ordinal ranking (01, 02, 03…)</span>
+              <span>Number entries in ranked order (01, 02, 03…)</span>
             </label>
 
             <button type="submit" disabled={creating} className="mv-btn mv-btn-primary w-full">
               <Plus size={14} aria-hidden="true" />
-              <span>{user ? "Create Sealed Ballot" : "Sign In to Create Ballot"}</span>
+              <span>{user ? "Create List" : "Sign In to Create List"}</span>
             </button>
           </form>
         </div>
@@ -219,7 +211,7 @@ export function ListsIndexPage() {
 }
 
 /* ============================================================================
- * 2. Sealed Ballot Permalink, WebCrypto Verifier & Curator Editor (/lists/:slug)
+ * 2. Individual List Page (/lists/:slug)
  * ============================================================================ */
 export function ListDetailPage() {
   const { slug } = useParams();
@@ -275,9 +267,9 @@ export function ListDetailPage() {
       const clientDigest = await computeClientBallotSeal(list.slug, list.isRanked, list.items);
       setVerifiedHash(clientDigest);
       if (clientDigest === list.sealHash) {
-        toast("SHA-256 ballot seal verified in browser — exact cryptographic match");
+        toast("List integrity verified in browser (SHA-256 match)");
       } else {
-        toast("Ballot seal mismatch detected", "error");
+        toast("Integrity mismatch detected", "error");
       }
     } finally {
       setVerifying(false);
@@ -302,7 +294,7 @@ export function ListDetailPage() {
       setNoteDraft("");
       setCandidates([]);
       await reload();
-      toast(`Appended "${m.title}" & recomputed SHA-256 seal`);
+      toast(`Added "${m.title}"`);
     } catch (err) {
       toast(err instanceof Error ? err.message : "Could not add film", "error");
     }
@@ -313,7 +305,7 @@ export function ListDetailPage() {
     try {
       await api.removeListItem(list.id, movieId);
       await reload();
-      toast("Removed entry & recomputed SHA-256 seal");
+      toast("Removed film from list");
     } catch {
       toast("Could not remove film", "error");
     }
@@ -323,10 +315,10 @@ export function ListDetailPage() {
     if (!list) return;
     try {
       await api.deleteList(list.id);
-      toast("Deleted ballot");
+      toast("Deleted list");
       navigate("/lists");
     } catch {
-      toast("Could not delete ballot", "error");
+      toast("Could not delete list", "error");
     }
   };
 
@@ -337,9 +329,9 @@ export function ListDetailPage() {
   if (!list) {
     return (
       <div className="mv-card p-12 text-center">
-        <h1 className="h-display text-2xl">Ballot not found</h1>
+        <h1 className="h-display text-2xl">List not found</h1>
         <Link to="/lists" className="mv-btn mv-btn-primary mt-4">
-          Back to Sealed Ballots
+          Back to Lists
         </Link>
       </div>
     );
@@ -351,28 +343,24 @@ export function ListDetailPage() {
     <div className="space-y-6">
       <Link
         to="/lists"
-        className="inline-flex items-center gap-1.5 text-xs font-semibold no-underline hover:underline"
+        className="inline-flex items-center gap-1.5 text-xs font-medium no-underline hover:underline"
         style={{ color: "var(--muted)" }}
       >
         <ArrowLeft size={14} aria-hidden="true" />
-        <span>All Sealed Ballots</span>
+        <span>All Lists</span>
       </Link>
 
-      {/* Ballot Header + Cryptographic Integrity Bar */}
-      <header className="mv-card p-5 sm:p-6 space-y-4">
+      {/* Calm Editorial List Header */}
+      <header className="mv-card p-6 sm:p-7 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="max-w-3xl">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="mv-mark mv-mark-brand font-mono-num">
-                {list.isRanked ? "Ranked Ballot" : "Curated Index"} · {list.items.length} entries
-              </span>
-              <span className="text-xs font-mono-num" style={{ color: "var(--muted)" }}>
-                Curator: {list.ownerName} (@{list.ownerHandle})
-              </span>
+          <div className="max-w-2xl">
+            <div className="text-xs" style={{ color: "var(--muted)" }}>
+              {list.isRanked ? "Ranked list" : "Curated list"} · {list.items.length}{" "}
+              {list.items.length === 1 ? "film" : "films"} · Curated by {list.ownerName}
             </div>
-            <h1 className="h-display mt-2.5 text-2xl sm:text-3xl">{list.title}</h1>
+            <h1 className="h-display mt-1.5 text-2xl sm:text-3xl">{list.title}</h1>
             {list.description && (
-              <p className="mt-1.5 mb-0 text-xs sm:text-sm leading-relaxed" style={{ color: "var(--ink-2)" }}>
+              <p className="mt-2 mb-0 text-xs sm:text-sm leading-relaxed" style={{ color: "var(--ink-2)" }}>
                 {list.description}
               </p>
             )}
@@ -385,79 +373,70 @@ export function ListDetailPage() {
                 try {
                   void navigator.clipboard.writeText(window.location.href);
                 } catch {}
-                toast("Copied permalink URL");
+                toast("Copied shareable link");
               }}
-              className="mv-btn"
+              className="mv-btn mv-btn-sm"
             >
-              <Copy size={14} aria-hidden="true" />
-              <span>Copy Permalink</span>
+              <Copy size={13} aria-hidden="true" />
+              <span>Share</span>
             </button>
             {list.isOwner && (
               <button
                 type="button"
                 onClick={() => void removeWholeList()}
                 className="mv-iconbtn"
-                aria-label="Delete this ballot"
-                title="Delete ballot"
+                style={{ width: 32, height: 32 }}
+                aria-label="Delete this list"
+                title="Delete list"
               >
-                <Trash2 size={15} aria-hidden="true" />
+                <Trash2 size={14} aria-hidden="true" />
               </button>
             )}
           </div>
         </div>
 
-        {/* Browser-Verifiable SHA-256 Ballot Seal Strip */}
+        {/* Quiet Footer Integrity Line */}
         <div
-          className="rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3"
-          style={{ background: "var(--raised)", border: "1px solid var(--line)" }}
+          className="pt-3.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+          style={{ borderTop: "1px solid var(--line)", color: "var(--muted)" }}
         >
-          <div className="min-w-0">
-            <div className="eyebrow-label flex items-center gap-1.5">
-              <ShieldCheck size={13} style={{ color: "var(--up)" }} aria-hidden="true" />
-              <span>Deterministic SHA-256 Ballot Seal</span>
-            </div>
-            <div
-              className="mt-1 font-mono-num text-xs break-all"
-              style={{ color: "var(--ink)" }}
-            >
-              {list.sealHash}
-            </div>
-          </div>
+          <span className="font-mono-num truncate max-w-full">
+            SHA-256 · {list.sealHash.slice(0, 20)}…
+          </span>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2">
             {sealMatched && (
-              <span className="mv-mark mv-mark-up font-mono-num">
-                <CheckCircle2 size={12} aria-hidden="true" />
-                WebCrypto Verified
+              <span className="mv-mark mv-mark-up">
+                <CheckCircle2 size={11} aria-hidden="true" />
+                Verified
               </span>
             )}
             <button
               type="button"
               disabled={verifying}
               onClick={() => void verifySeal()}
-              className="mv-btn mv-btn-sm mv-btn-primary"
+              className="mv-btn mv-btn-sm"
             >
-              <ShieldCheck size={13} aria-hidden="true" />
-              <span>{sealMatched ? "Re-Verify Seal" : "Verify SHA-256 Seal"}</span>
+              <ShieldCheck size={12} aria-hidden="true" />
+              <span>{sealMatched ? "Re-verify" : "Verify SHA-256 Seal"}</span>
             </button>
           </div>
         </div>
       </header>
 
-      {/* Curator Append Bar */}
+      {/* Curator Add Bar */}
       {list.isOwner && (
-        <section aria-label="Append film to ballot" className="mv-card p-4 sm:p-5 space-y-3">
-          <div className="eyebrow-label">Curator Ballot Editor</div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <section aria-label="Add film to list" className="mv-card p-4 space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
             <div className="relative">
               <label htmlFor="mv-lst-add-q" className="sr-only-clip">
-                Search film to append
+                Search film to add
               </label>
               <input
                 id="mv-lst-add-q"
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="Search any film title to append to this ballot…"
+                placeholder="Search any film title to add…"
                 className="mv-input mv-input-search"
               />
               <Search
@@ -468,13 +447,13 @@ export function ListDetailPage() {
             </div>
             <div>
               <label htmlFor="mv-lst-note" className="sr-only-clip">
-                Optional curator note
+                Optional note
               </label>
               <input
                 id="mv-lst-note"
                 value={noteDraft}
                 onChange={(e) => setNoteDraft(e.target.value)}
-                placeholder="Optional curatorial note before appending…"
+                placeholder="Optional curator note…"
                 className="mv-input"
               />
             </div>
@@ -500,10 +479,10 @@ export function ListDetailPage() {
         </section>
       )}
 
-      {/* Ranked Ballot Ledger */}
+      {/* Ranked List Entries */}
       {list.items.length === 0 ? (
         <div className="mv-card p-10 text-center text-xs" style={{ color: "var(--muted)" }}>
-          No entries in this ballot yet. Use the search bar above to append titles.
+          No films in this list yet. Use the search bar above to add titles.
         </div>
       ) : (
         <div className="mv-card overflow-hidden">
@@ -511,11 +490,11 @@ export function ListDetailPage() {
             <table className="mv-table">
               <thead>
                 <tr>
-                  {list.isRanked && <th style={{ width: 56 }}>Rank</th>}
+                  {list.isRanked && <th style={{ width: 52 }}>#</th>}
                   <th>Film</th>
                   <th>Year</th>
-                  <th>Consensus</th>
-                  <th>Curatorial Note</th>
+                  <th>Rating</th>
+                  <th>Note</th>
                   <th style={{ textAlign: "right" }}>Actions</th>
                 </tr>
               </thead>
@@ -523,7 +502,7 @@ export function ListDetailPage() {
                 {list.items.map((item, idx) => (
                   <tr key={item.movieId}>
                     {list.isRanked && (
-                      <td className="font-mono-num text-sm font-bold" style={{ color: "var(--brand-ink)" }}>
+                      <td className="font-mono-num text-sm font-semibold" style={{ color: "var(--muted)" }}>
                         {String(idx + 1).padStart(2, "0")}
                       </td>
                     )}
@@ -531,7 +510,7 @@ export function ListDetailPage() {
                       <div className="flex items-center gap-3 min-w-[200px]">
                         <Link
                           to={`/movie/${item.movieId}`}
-                          className="w-9 shrink-0 overflow-hidden rounded"
+                          className="w-9 shrink-0 overflow-hidden rounded-md"
                           style={{ border: "1px solid var(--line)" }}
                         >
                           <PosterArtwork path={item.posterPath} title={item.title} />
@@ -539,14 +518,14 @@ export function ListDetailPage() {
                         <div className="min-w-0">
                           <Link
                             to={`/movie/${item.movieId}`}
-                            className="font-bold block truncate no-underline hover:underline"
+                            className="font-semibold block truncate no-underline hover:underline"
                             style={{ color: "var(--ink)" }}
                           >
                             {item.title}
                           </Link>
                           {item.director && (
                             <span className="text-[11px] block truncate" style={{ color: "var(--muted)" }}>
-                              Dir. {item.director}
+                              {item.director}
                             </span>
                           )}
                         </div>
@@ -557,8 +536,8 @@ export function ListDetailPage() {
                     </td>
                     <td>
                       {item.voteAverage > 0 ? (
-                        <span className="mv-mark mv-mark-warn font-mono-num">
-                          <Star size={11} fill="currentColor" aria-hidden="true" />
+                        <span className="inline-flex items-center gap-1 font-mono-num text-xs">
+                          <Star size={11} fill="currentColor" style={{ color: "var(--warn)" }} aria-hidden="true" />
                           {item.voteAverage.toFixed(1)}
                         </span>
                       ) : (
@@ -578,10 +557,9 @@ export function ListDetailPage() {
                           type="button"
                           onClick={() => setInspectorMovieId(item.movieId)}
                           className="mv-btn mv-btn-sm"
-                          aria-label={`Inspect ${item.title}`}
+                          aria-label={`Preview ${item.title}`}
                         >
-                          <PanelRightOpen size={12} aria-hidden="true" />
-                          <span>Inspect</span>
+                          Preview
                         </button>
                         {list.isOwner && (
                           <button
@@ -589,7 +567,7 @@ export function ListDetailPage() {
                             onClick={() => void removeFilm(item.movieId)}
                             className="mv-iconbtn"
                             style={{ width: 30, height: 30 }}
-                            aria-label={`Remove ${item.title} from ballot`}
+                            aria-label={`Remove ${item.title} from list`}
                           >
                             <Trash2 size={14} aria-hidden="true" />
                           </button>

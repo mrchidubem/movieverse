@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   Bookmark,
   Eye,
-  Globe,
   Heart,
   ListPlus,
   Play,
@@ -15,7 +14,7 @@ import type { MovieDetail } from "@movieverse/shared";
 import { api, formatRuntime, tmdbImg } from "../lib/api";
 import { useSession } from "../context/SessionContext";
 import { PosterArtwork } from "../components/PosterArtwork";
-import { FilmCard } from "../components/FilmCard";
+import { PosterShelf } from "../components/FilmCard";
 
 export function MovieDetailPage() {
   const { id } = useParams();
@@ -106,9 +105,9 @@ export function MovieDetailPage() {
         curatorNote: "",
       });
       setListPickerOpen(false);
-      toast(`Added "${movie.title}" to ballot "${listTitle}"`);
+      toast(`Added "${movie.title}" to "${listTitle}"`);
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Could not add to ballot", "error");
+      toast(err instanceof Error ? err.message : "Could not add to list", "error");
     }
   };
 
@@ -134,7 +133,7 @@ export function MovieDetailPage() {
       setRevHeadline("");
       setRevBody("");
       setRevSpoilers(false);
-      toast("Published critical review");
+      toast("Published review");
     } catch (err) {
       toast(err instanceof Error ? err.message : "Could not publish review", "error");
     } finally {
@@ -143,15 +142,15 @@ export function MovieDetailPage() {
   };
 
   if (loading) {
-    return <div className="mv-card h-[420px] animate-pulse" aria-label="Loading film dossier" />;
+    return <div className="mv-card h-[420px] animate-pulse" aria-label="Loading film" />;
   }
 
   if (notFound || !movie) {
     return (
       <div className="mv-card p-10 text-center">
-        <h1 className="h-display text-2xl">Film not found in index</h1>
+        <h1 className="h-display text-2xl">Film not found</h1>
         <Link to="/explore" className="mv-btn mv-btn-primary mt-4">
-          Open Catalog Studio
+          Browse All Films
         </Link>
       </div>
     );
@@ -162,18 +161,18 @@ export function MovieDetailPage() {
   const myHalf = diaryRatings[movie.id];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-9">
       <Link
         to="/explore"
         className="inline-flex items-center gap-1.5 text-xs font-medium no-underline hover:underline"
         style={{ color: "var(--muted)" }}
       >
         <ArrowLeft size={14} aria-hidden="true" />
-        <span>Catalog Studio</span>
+        <span>Back to Browse</span>
       </Link>
 
-      {/* 1. Widescreen Obsidian Dossier Stage */}
-      <section aria-label="Film dossier header" className="cinema-stage">
+      {/* 1. Atmospheric Widescreen Film Header */}
+      <section aria-label="Film overview" className="cinema-stage">
         {tmdbImg(movie.backdropPath || movie.posterPath, "w1280") && (
           <img
             src={tmdbImg(movie.backdropPath || movie.posterPath, "w1280")!}
@@ -183,10 +182,10 @@ export function MovieDetailPage() {
           />
         )}
 
-        <div className="cinema-stage-scrim relative z-10 p-5 sm:p-8">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
-            <div className="md:col-span-3 max-w-[220px]">
-              <div className="overflow-hidden rounded-xl border border-white/15 shadow-xl">
+        <div className="cinema-stage-scrim relative z-10 p-5 sm:p-8 lg:p-10">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-6 sm:gap-8 items-center">
+            <div className="md:col-span-3 max-w-[210px]">
+              <div className="overflow-hidden rounded-xl border border-white/15 shadow-2xl">
                 <PosterArtwork
                   path={movie.posterPath}
                   title={movie.title}
@@ -198,37 +197,29 @@ export function MovieDetailPage() {
             </div>
 
             <div className="md:col-span-9 space-y-3.5">
-              <div className="flex flex-wrap items-center gap-2 font-mono-num text-xs">
-                <span className="rounded px-2 py-0.5 bg-white/10 text-slate-200">
-                  {movie.releaseYear || "—"}
-                </span>
-                {movie.runtime ? (
-                  <span className="rounded px-2 py-0.5 bg-white/10 text-slate-200">
-                    {formatRuntime(movie.runtime)}
-                  </span>
-                ) : null}
-                <span className="rounded px-2 py-0.5 bg-white/10 uppercase text-slate-200">
-                  {movie.originalLanguage}
-                </span>
+              <div className="flex flex-wrap items-center gap-2 text-xs font-mono-num text-slate-300">
+                <span>{movie.releaseYear || "—"}</span>
+                {movie.runtime ? <span>· {formatRuntime(movie.runtime)}</span> : null}
+                <span className="uppercase">· {movie.originalLanguage}</span>
                 {movie.voteAverage > 0 && (
-                  <span className="inline-flex items-center gap-1 rounded px-2 py-0.5 bg-amber-500/20 text-amber-300 font-semibold">
-                    <Star size={11} fill="currentColor" aria-hidden="true" />
+                  <span className="inline-flex items-center gap-1 text-amber-300 font-semibold">
+                    · <Star size={11} fill="currentColor" aria-hidden="true" />
                     {movie.voteAverage.toFixed(1)} ({movie.voteCount.toLocaleString()})
                   </span>
                 )}
                 {myHalf ? (
-                  <span className="rounded px-2 py-0.5 bg-emerald-500/20 text-emerald-300 font-semibold">
-                    Logged {(myHalf / 2).toFixed(1)} ★
+                  <span className="rounded-full px-2.5 py-0.5 bg-emerald-500/25 text-emerald-200 font-semibold">
+                    Your rating: {(myHalf / 2).toFixed(1)} ★
                   </span>
                 ) : null}
               </div>
 
-              <h1 className="h-display text-white" style={{ fontSize: "clamp(28px, 4vw, 44px)" }}>
+              <h1 className="h-display text-white" style={{ fontSize: "clamp(28px, 4vw, 46px)" }}>
                 {movie.title}
               </h1>
 
               {movie.tagline && (
-                <p className="text-sm italic text-blue-200/90">“{movie.tagline}”</p>
+                <p className="m-0 text-sm italic text-slate-300">“{movie.tagline}”</p>
               )}
 
               <div className="flex flex-wrap gap-1.5">
@@ -236,34 +227,34 @@ export function MovieDetailPage() {
                   <Link
                     key={g.id}
                     to={`/explore?genre=${g.id}`}
-                    className="rounded-md px-2.5 py-1 text-xs font-medium bg-slate-900/80 text-slate-200 border border-white/15 no-underline hover:bg-slate-800"
+                    className="rounded-full px-3 py-1 text-xs font-medium bg-white/10 text-slate-200 border border-white/15 no-underline hover:bg-white/20"
                   >
                     {g.name}
                   </Link>
                 ))}
               </div>
 
-              <p className="text-xs sm:text-sm leading-relaxed text-slate-200 max-w-3xl">
+              <p className="m-0 text-xs sm:text-[14.5px] leading-relaxed text-slate-200/95 max-w-3xl">
                 {movie.overview}
               </p>
 
               <dl className="grid grid-cols-2 sm:grid-cols-3 gap-4 pt-3 text-xs border-t border-white/15">
                 <div>
-                  <dt className="font-mono-num uppercase text-[10.5px] text-slate-400">Director</dt>
+                  <dt className="text-slate-400">Directed by</dt>
                   <dd className="m-0 mt-0.5 font-semibold text-white">
                     {movie.directors.map((d) => d.name).join(", ") || movie.director || "—"}
                   </dd>
                 </div>
                 <div>
-                  <dt className="font-mono-num uppercase text-[10.5px] text-slate-400">Screenplay</dt>
+                  <dt className="text-slate-400">Written by</dt>
                   <dd className="m-0 mt-0.5 font-medium text-slate-200">
                     {movie.writers.slice(0, 2).map((w) => w.name).join(", ") || "—"}
                   </dd>
                 </div>
                 <div>
-                  <dt className="font-mono-num uppercase text-[10.5px] text-slate-400">Release Status</dt>
+                  <dt className="text-slate-400">Release</dt>
                   <dd className="m-0 mt-0.5 font-mono-num text-slate-200">
-                    {movie.status} {movie.releaseDate ? `· ${movie.releaseDate}` : ""}
+                    {movie.releaseDate || movie.status}
                   </dd>
                 </div>
               </dl>
@@ -273,8 +264,8 @@ export function MovieDetailPage() {
                   <button
                     type="button"
                     onClick={() => setTrailerModal({ title: movie.title, video: movie.trailer! })}
-                    className="inline-flex items-center gap-2 rounded-lg px-4 h-9 text-xs font-semibold cursor-pointer border-0"
-                    style={{ background: "#2557D6", color: "#FFFFFF" }}
+                    className="inline-flex items-center gap-2 rounded-full px-4.5 h-9.5 text-xs sm:text-[13px] font-semibold cursor-pointer border-0"
+                    style={{ background: "#FFFFFF", color: "#0B0D11" }}
                   >
                     <Play size={13} fill="currentColor" aria-hidden="true" />
                     <span>Watch Trailer</span>
@@ -284,27 +275,27 @@ export function MovieDetailPage() {
                 <button
                   type="button"
                   onClick={() => (user ? setLogModalMovie(movie) : setAuthModal("login"))}
-                  className="inline-flex items-center gap-1.5 rounded-lg px-3.5 h-9 text-xs font-semibold cursor-pointer bg-white/12 text-white border border-white/20"
+                  className="inline-flex items-center gap-1.5 rounded-full px-4 h-9.5 text-xs sm:text-[13px] font-medium cursor-pointer bg-white/14 text-white border border-white/22"
                 >
                   <Plus size={14} aria-hidden="true" />
-                  <span>{myHalf ? "Log Rewatch" : "Log Screening"}</span>
+                  <span>{myHalf ? "Log Rewatch" : "Log or Rate"}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => void toggleWatchlist(movie)}
                   aria-pressed={inWatchlist}
-                  className="inline-flex items-center gap-1.5 rounded-lg px-3 h-9 text-xs font-medium cursor-pointer bg-slate-900/80 text-white border border-white/20"
+                  className="inline-flex items-center gap-1.5 rounded-full px-3.5 h-9.5 text-xs sm:text-[13px] font-medium cursor-pointer bg-black/45 text-white border border-white/20"
                 >
                   <Bookmark size={13} fill={inWatchlist ? "currentColor" : "none"} aria-hidden="true" />
-                  <span>{inWatchlist ? "In Watchlist" : "Watchlist"}</span>
+                  <span>{inWatchlist ? "Saved" : "Watchlist"}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => void toggleFavorite(movie)}
                   aria-pressed={isFav}
-                  className="inline-flex items-center gap-1.5 rounded-lg px-3 h-9 text-xs font-medium cursor-pointer bg-slate-900/80 text-white border border-white/20"
+                  className="inline-flex items-center gap-1.5 rounded-full px-3.5 h-9.5 text-xs sm:text-[13px] font-medium cursor-pointer bg-black/45 text-white border border-white/20"
                 >
                   <Heart size={13} fill={isFav ? "currentColor" : "none"} aria-hidden="true" />
                   <span>{isFav ? "Favorited" : "Favorite"}</span>
@@ -314,22 +305,22 @@ export function MovieDetailPage() {
                   <button
                     type="button"
                     onClick={() => void openListPicker()}
-                    className="inline-flex items-center gap-1.5 rounded-lg px-3 h-9 text-xs font-medium cursor-pointer bg-slate-900/80 text-white border border-white/20"
+                    className="inline-flex items-center gap-1.5 rounded-full px-3.5 h-9.5 text-xs sm:text-[13px] font-medium cursor-pointer bg-black/45 text-white border border-white/20"
                   >
                     <ListPlus size={14} aria-hidden="true" />
-                    <span>Add to Ballot</span>
+                    <span>Add to List</span>
                   </button>
                   {listPickerOpen && (
                     <div
                       className="mv-card absolute left-0 top-full mt-2 z-30 w-60 p-2 shadow-xl"
                       role="menu"
-                      aria-label="Select ballot"
+                      aria-label="Select list"
                     >
                       {myLists.length === 0 ? (
                         <div className="p-2 text-xs" style={{ color: "var(--muted)" }}>
-                          No ballots yet.{" "}
+                          No lists yet.{" "}
                           <Link to="/lists" className="underline" style={{ color: "var(--ink)" }}>
-                            Create ballot
+                            Create a list
                           </Link>
                         </div>
                       ) : (
@@ -339,7 +330,7 @@ export function MovieDetailPage() {
                             type="button"
                             role="menuitem"
                             onClick={() => void addCurrentToList(l.id, l.title)}
-                            className="block w-full rounded-md px-3 py-2 text-left text-xs font-medium border-0 bg-transparent hover:bg-[var(--raised)] cursor-pointer"
+                            className="block w-full rounded-lg px-3 py-2 text-left text-xs font-medium border-0 bg-transparent hover:bg-[var(--raised)] cursor-pointer"
                             style={{ color: "var(--ink)" }}
                           >
                             {l.title}
@@ -355,34 +346,33 @@ export function MovieDetailPage() {
         </div>
       </section>
 
-      {/* 2. 6-Territory Streaming Matrix + Principal Cast */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      {/* 2. Where to Watch + Cast & Crew */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <section aria-labelledby="sec-matrix" className="mv-card lg:col-span-6 overflow-hidden">
           <div
-            className="flex items-center justify-between px-4 py-3"
+            className="flex items-center justify-between px-5 py-3.5"
             style={{ borderBottom: "1px solid var(--line)" }}
           >
-            <div className="flex items-center gap-2">
-              <Globe size={15} style={{ color: "var(--brand)" }} aria-hidden="true" />
-              <h2 id="sec-matrix" className="text-sm font-bold">
-                6-Territory Streaming Availability
-              </h2>
-            </div>
-            <span className="eyebrow-label">SVOD · Rent · Buy</span>
+            <h2 id="sec-matrix" className="text-sm font-semibold">
+              Where to Watch
+            </h2>
+            <span className="text-xs" style={{ color: "var(--muted)" }}>
+              6 countries
+            </span>
           </div>
           <div className="mv-table-wrap">
             <table className="mv-table">
               <thead>
                 <tr>
-                  <th>Market</th>
-                  <th>Subscription (SVOD)</th>
-                  <th>Rent / Buy</th>
+                  <th>Country</th>
+                  <th>Stream</th>
+                  <th>Rent or Buy</th>
                 </tr>
               </thead>
               <tbody>
                 {(movie.providerMatrix || []).map((pm) => (
                   <tr key={pm.region}>
-                    <td className="font-mono-num text-xs font-bold">{pm.region}</td>
+                    <td className="font-mono-num text-xs font-semibold">{pm.region}</td>
                     <td>
                       {pm.flatrate.length > 0 ? (
                         <div className="flex flex-wrap gap-1">
@@ -400,12 +390,12 @@ export function MovieDetailPage() {
                     </td>
                     <td>
                       {pm.rent.length > 0 || pm.buy.length > 0 ? (
-                        <span className="mv-mark mv-mark-brand">
-                          {(pm.rent[0] || pm.buy[0]).providerName}
+                        <span className="mv-mark">
+                          {(pm.rent[0] || pm.buy[0]).providerName.replace(/ Store$/i, "")}
                         </span>
                       ) : (
                         <span className="text-xs" style={{ color: "var(--muted)" }}>
-                          Theatrical / None
+                          In cinemas / Unlisted
                         </span>
                       )}
                     </td>
@@ -416,16 +406,16 @@ export function MovieDetailPage() {
           </div>
         </section>
 
-        <section aria-labelledby="sec-cast" className="mv-card lg:col-span-6 p-4 sm:p-5">
-          <h2 id="sec-cast" className="text-sm font-bold mb-3">
-            Principal Cast &amp; Billing
+        <section aria-labelledby="sec-cast" className="mv-card lg:col-span-6 p-5">
+          <h2 id="sec-cast" className="text-sm font-semibold mb-3.5">
+            Cast
           </h2>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
             {movie.cast.slice(0, 9).map((c) => (
               <div
                 key={`${c.id}_${c.character}`}
-                className="rounded-lg px-3 py-2"
-                style={{ background: "var(--raised)", border: "1px solid var(--line)" }}
+                className="rounded-xl px-3 py-2.5"
+                style={{ background: "var(--raised)" }}
               >
                 <div className="text-xs font-semibold truncate">{c.name}</div>
                 <div className="text-[11px] truncate" style={{ color: "var(--muted)" }}>
@@ -437,21 +427,21 @@ export function MovieDetailPage() {
         </section>
       </div>
 
-      {/* 3. Spoiler-Shielded Critical Reviews & Composer */}
-      <section aria-labelledby="sec-revs" className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-7 space-y-3">
-          <h2 id="sec-revs" className="text-lg font-bold">
-            Critical Reviews ({reviews.length})
+      {/* 3. Reviews & Composer */}
+      <section aria-labelledby="sec-revs" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="lg:col-span-7 space-y-3.5">
+          <h2 id="sec-revs" className="text-lg font-semibold">
+            Reviews ({reviews.length})
           </h2>
           {reviews.length === 0 ? (
             <div className="mv-card p-6 text-xs" style={{ color: "var(--muted)" }}>
-              No critical reviews filed for {movie.title} yet.
+              No reviews written for {movie.title} yet. Be the first to share your thoughts.
             </div>
           ) : (
             reviews.map((r) => {
               const hidden = r.containsSpoilers && !revealedSpoilers.has(r.id);
               return (
-                <article key={r.id} className="mv-card p-4">
+                <article key={r.id} className="mv-card p-5">
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <div>
                       <strong>{r.authorName}</strong>{" "}
@@ -463,14 +453,14 @@ export function MovieDetailPage() {
                       {(r.ratingHalf / 2).toFixed(1)} ★
                     </span>
                   </div>
-                  <h3 className="mt-2 text-sm font-bold">{r.headline}</h3>
+                  <h3 className="mt-2 text-sm font-semibold">{r.headline}</h3>
                   {hidden ? (
                     <div
-                      className="mt-2 rounded-lg p-3 flex items-center justify-between gap-2"
-                      style={{ background: "var(--raised)", border: "1px dashed var(--line-strong)" }}
+                      className="mt-2.5 rounded-xl p-3 flex items-center justify-between gap-2"
+                      style={{ background: "var(--raised)" }}
                     >
                       <span className="text-xs" style={{ color: "var(--muted)" }}>
-                        Spoiler shield active on this review.
+                        This review contains plot spoilers.
                       </span>
                       <button
                         type="button"
@@ -482,7 +472,7 @@ export function MovieDetailPage() {
                       </button>
                     </div>
                   ) : (
-                    <p className="mt-1.5 text-xs sm:text-sm leading-relaxed" style={{ color: "var(--ink-2)" }}>
+                    <p className="mt-1.5 mb-0 text-xs sm:text-sm leading-relaxed" style={{ color: "var(--ink-2)" }}>
                       {r.body}
                     </p>
                   )}
@@ -493,11 +483,11 @@ export function MovieDetailPage() {
         </div>
 
         <div className="lg:col-span-5">
-          <form onSubmit={submitReview} className="mv-card p-5 space-y-3">
-            <h3 className="text-sm font-bold">Publish Critical Review</h3>
+          <form onSubmit={submitReview} className="mv-card p-5 space-y-3.5">
+            <h3 className="text-sm font-semibold">Write a Review</h3>
             <div>
               <label htmlFor="mv-rev-score" className="mb-1 block text-xs font-medium">
-                Score
+                Your rating
               </label>
               <select
                 id="mv-rev-score"
@@ -507,7 +497,7 @@ export function MovieDetailPage() {
               >
                 {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((h) => (
                   <option key={h} value={h}>
-                    {(h / 2).toFixed(1)} ★ ({h}/10)
+                    {(h / 2).toFixed(1)} ★
                   </option>
                 ))}
               </select>
@@ -523,13 +513,13 @@ export function MovieDetailPage() {
                 maxLength={120}
                 value={revHeadline}
                 onChange={(e) => setRevHeadline(e.target.value)}
-                placeholder="Concise critical thesis…"
+                placeholder="A concise takeaway…"
                 className="mv-input"
               />
             </div>
             <div>
               <label htmlFor="mv-rev-b" className="mb-1 block text-xs font-medium">
-                Analysis
+                Review
               </label>
               <textarea
                 id="mv-rev-b"
@@ -538,7 +528,7 @@ export function MovieDetailPage() {
                 rows={3}
                 value={revBody}
                 onChange={(e) => setRevBody(e.target.value)}
-                placeholder="Direction, cinematography, pacing, and score…"
+                placeholder="Share your thoughts on direction, performances, and story…"
                 className="mv-textarea"
               />
             </div>
@@ -548,7 +538,7 @@ export function MovieDetailPage() {
                 checked={revSpoilers}
                 onChange={(e) => setRevSpoilers(e.target.checked)}
               />
-              <span>Contains plot spoilers</span>
+              <span>Contains spoilers</span>
             </label>
             <button type="submit" disabled={savingRev} className="mv-btn mv-btn-primary w-full">
               {user ? "Publish Review" : "Sign In to Publish"}
@@ -557,17 +547,13 @@ export function MovieDetailPage() {
         </div>
       </section>
 
-      {/* 4. Related Screenings */}
+      {/* 4. More Like This */}
       {movie.similar.length > 0 && (
-        <section aria-labelledby="sec-sim" className="space-y-3">
-          <h2 id="sec-sim" className="text-lg font-bold">
-            Related Screenings
+        <section aria-labelledby="sec-sim" className="space-y-4">
+          <h2 id="sec-sim" className="text-lg font-semibold">
+            More Like This
           </h2>
-          <div className="mv-film-grid">
-            {movie.similar.slice(0, 6).map((m) => (
-              <FilmCard key={m.id} movie={m} />
-            ))}
-          </div>
+          <PosterShelf items={movie.similar.slice(0, 6).map((m) => ({ m }).m).map((m) => ({ movie: m }))} />
         </section>
       )}
     </div>

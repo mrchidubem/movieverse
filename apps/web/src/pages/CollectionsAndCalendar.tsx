@@ -44,7 +44,7 @@ export function CollectionsPage() {
       ) : (
         <div className="space-y-14">
           {collections.map((col) => {
-            const lead = col.movies[0];
+            const lead = col.movies.find((m) => m.backdropPath) || col.movies[0];
             const bg = lead ? tmdbImg(lead.backdropPath || lead.posterPath, "w1280") : null;
             return (
               <section
@@ -59,13 +59,16 @@ export function CollectionsPage() {
                       src={bg}
                       alt=""
                       aria-hidden="true"
-                      className="absolute inset-0 h-full w-full object-cover opacity-50"
+                      className="absolute inset-0 h-full w-full object-cover opacity-55"
                     />
                   )}
                   <div className="cinema-stage-scrim relative z-10 p-6 sm:p-8">
-                    <div className="max-w-2xl space-y-2">
-                      <div className="text-xs text-slate-300">
-                        {col.accentTag} · Curated by {col.curator} · {col.movies.length} films
+                    <div className="max-w-2xl space-y-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="mv-backdrop-tag">{col.accentTag}</span>
+                        <span className="mv-backdrop-tag">
+                          Curated by {col.curator} · {col.movies.length} films
+                        </span>
                       </div>
                       <h2 id={`hd-${col.slug}`} className="h-display text-2xl sm:text-3xl text-white">
                         {col.title}

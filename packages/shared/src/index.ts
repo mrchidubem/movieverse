@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /* ============================================================================
- * 1. Canonical Genre Taxonomy (TMDB Standard IDs)
+ * 1. Canonical Genre, Global Country & World Cinema Language Taxonomy
  * ============================================================================ */
 export const GENRES: readonly { id: number; name: string; slug: string }[] = [
   { id: 28, name: "Action", slug: "action" },
@@ -30,19 +30,48 @@ export const GENRE_BY_ID: Record<number, string> = Object.fromEntries(
 
 export const REGIONS: readonly { code: string; name: string }[] = [
   { code: "NG", name: "Nigeria" },
+  { code: "GH", name: "Ghana" },
+  { code: "KE", name: "Kenya" },
+  { code: "ZA", name: "South Africa" },
+  { code: "EG", name: "Egypt" },
   { code: "US", name: "United States" },
   { code: "GB", name: "United Kingdom" },
   { code: "CA", name: "Canada" },
-  { code: "DE", name: "Germany" },
+  { code: "IE", name: "Ireland" },
   { code: "FR", name: "France" },
-  { code: "ZA", name: "South Africa" },
-  { code: "KE", name: "Kenya" },
-  { code: "GH", name: "Ghana" },
+  { code: "DE", name: "Germany" },
+  { code: "ES", name: "Spain" },
+  { code: "IT", name: "Italy" },
+  { code: "NL", name: "Netherlands" },
+  { code: "SE", name: "Sweden" },
+  { code: "PL", name: "Poland" },
+  { code: "TR", name: "Turkey" },
+  { code: "AE", name: "United Arab Emirates" },
   { code: "IN", name: "India" },
   { code: "JP", name: "Japan" },
   { code: "KR", name: "South Korea" },
+  { code: "ID", name: "Indonesia" },
   { code: "BR", name: "Brazil" },
+  { code: "MX", name: "Mexico" },
   { code: "AU", name: "Australia" },
+] as const;
+
+export const CINEMA_LANGUAGES: readonly { code: string; name: string }[] = [
+  { code: "en", name: "English" },
+  { code: "yo", name: "Yoruba" },
+  { code: "ig", name: "Igbo" },
+  { code: "ha", name: "Hausa" },
+  { code: "fr", name: "French" },
+  { code: "ko", name: "Korean" },
+  { code: "ja", name: "Japanese" },
+  { code: "es", name: "Spanish" },
+  { code: "hi", name: "Hindi" },
+  { code: "pt", name: "Portuguese" },
+  { code: "zh", name: "Mandarin / Cantonese" },
+  { code: "ar", name: "Arabic" },
+  { code: "de", name: "German" },
+  { code: "it", name: "Italian" },
+  { code: "tr", name: "Turkish" },
 ] as const;
 
 /* ============================================================================
@@ -102,6 +131,7 @@ export const RegionalProvidersSchema = z.object({
   region: z.string(),
   link: z.string().nullable(),
   flatrate: z.array(WatchProviderSchema),
+  free: z.array(WatchProviderSchema).default([]),
   rent: z.array(WatchProviderSchema),
   buy: z.array(WatchProviderSchema),
 });
@@ -130,6 +160,8 @@ export const DiscoverQuerySchema = z.object({
   genre: z.coerce.number().int().positive().optional(),
   decade: z.coerce.number().int().min(1920).max(2030).optional(),
   minRating: z.coerce.number().min(0).max(10).optional(),
+  language: z.string().trim().min(2).max(5).toLowerCase().optional(),
+  releaseWindow: z.enum(["all", "today", "week", "upcoming"]).optional(),
   sort: z
     .enum(["popularity.desc", "vote_average.desc", "primary_release_date.desc", "revenue.desc"])
     .default("popularity.desc"),
@@ -179,7 +211,7 @@ export interface UserPublic {
 }
 
 /* ============================================================================
- * 4. Library, Film Diary, Reviews & Lists Schemas
+ * 4. Library, Film Diary, Reviews, Lists & Release Notifications
  * ============================================================================ */
 export const MediaSnapSchema = z.object({
   movieId: z.number().int().positive(),
@@ -242,6 +274,51 @@ export const ListAddItemSchema = MediaSnapSchema.extend({
   curatorNote: z.string().trim().max(280).default(""),
 });
 export type ListAddItemInput = z.infer<typeof ListAddItemSchema>;
+
+export const NotificationPrefsUpdateSchema = z.object({
+  notifyWatchlistDrops: z.boolean().optional(),
+  notifyDailyDrops: z.boolean().optional(),
+  notifyStreamingArrivals: z.boolean().optional(),
+  browserPushEnabled: z.boolean().optional(),
+  preferredLanguages: z.array(z.string().trim().min(2).max(5)).max(8).optional(),
+  trackedRegions: z.array(z.string().trim().length(2).toUpperCase()).max(6).optional(),
+});
+export type NotificationPrefsUpdate = z.infer<typeof NotificationPrefsUpdateSchema>;
+
+export interface NotificationPrefs {
+  notifyWatchlistDrops: boolean;
+  notifyDailyDrops: boolean;
+  notifyStreamingArrivals: boolean;
+  browserPushEnabled: boolean;
+  preferredLanguages: string[];
+  trackedRegions: string[];
+}
+
+export const FilmAlertUpsertSchema = z.object({
+  movieId: z.number().int().positive(),
+  title: z.string().trim().min(1).max(240),
+  posterPath: z.string().max(240).nullable().default(null),
+  releaseDate: z.string().max(24).nullable().default(null),
+  targetRegion: z.string().trim().length(2).toUpperCase().default("NG"),
+  channel: z.enum(["any", "streaming", "theatrical"]).default("any"),
+});
+export type FilmAlertUpsertInput = z.infer<typeof FilmAlertUpsertSchema>;
+
+export interface FilmAlertItem extends FilmAlertUpsertInput {
+  createdAt: string;
+}
+
+export interface NotificationItem {
+  id: string;
+  movieId: number;
+  kind: "dropped_today" | "streaming_live" | "watchlist_release" | "alert_triggered";
+  title: string;
+  body: string;
+  posterPath: string | null;
+  region: string;
+  isRead: boolean;
+  createdAt: string;
+}
 
 /* ============================================================================
  * 5. Taste Graph & Editorial Collections Types

@@ -3,12 +3,15 @@ import { deleteCookie, setCookie } from "hono/cookie";
 import {
   AuthLoginSchema,
   AuthRegisterSchema,
+  CINEMA_LANGUAGES,
   DiaryCreateSchema,
   DiscoverQuerySchema,
   FavoriteUpsertSchema,
+  FilmAlertUpsertSchema,
   GENRES,
   ListAddItemSchema,
   ListCreateSchema,
+  NotificationPrefsUpdateSchema,
   ProfileUpdateSchema,
   REGIONS,
   ReviewUpsertSchema,
@@ -58,6 +61,14 @@ import {
   upsertWatchlistItem,
 } from "./services/library-service.js";
 import { computeTasteAndAnalytics } from "./services/taste-engine.js";
+import {
+  markAllNotificationsRead,
+  markNotificationRead,
+  removeFilmAlert,
+  syncAndListNotifications,
+  updateNotificationPrefs,
+  upsertFilmAlert,
+} from "./services/notification-service.js";
 
 export interface CreateAppOptions {
   db: DatabasePort;
@@ -243,7 +254,7 @@ export function createApp(opts: CreateAppOptions) {
 
   /* ---------- Catalog & TMDB Proxy Gateway ---------- */
   app.get("/api/v1/catalog/genres", (c) =>
-    c.json({ ok: true, genres: GENRES, regions: REGIONS })
+    c.json({ ok: true, genres: GENRES, regions: REGIONS, languages: CINEMA_LANGUAGES })
   );
 
   app.get("/api/v1/catalog/collections", (c) =>
@@ -260,12 +271,25 @@ export function createApp(opts: CreateAppOptions) {
     return c.json({ ok: true, ...feed });
   });
 
+  app.get("/api/v1/catalog/drops", async (c) => {
+    const region =
+      c.req.query("region")?.toUpperCase().slice(0, 2) ||
+      c.get("user")?.region ||
+      c.get("viewerRegion") ||
+      "NG";
+    const language = c.req.query("language")?.trim().toLowerCase() || undefined;
+    const drops = await tmdb.getGlobalDrops(region, language);
+    return c.json({ ok: true, ...drops });
+  });
+
   app.get("/api/v1/catalog/discover", async (c) => {
     const parsed = DiscoverQuerySchema.safeParse({
       q: c.req.query("q"),
       genre: c.req.query("genre"),
       decade: c.req.query("decade"),
       minRating: c.req.query("minRating"),
+      language: c.req.query("language") || undefined,
+      releaseWindow: c.req.query("releaseWindow") || undefined,
       sort: c.req.query("sort") || undefined,
       page: c.req.query("page") || undefined,
       region: c.req.query("region") || undefined,
@@ -493,6 +517,53 @@ export function createApp(opts: CreateAppOptions) {
     const candidatePool = [...home.trending, ...home.topRated];
     const taste = await computeTasteAndAnalytics(db, user.id, candidatePool);
     return c.json({ ok: true, ...taste });
+  });
+
+  /* ---------- Release & Streaming Drop Notifications ---------- */
+  app.get("/api/v1/notifications", requireAuth, async (c) => {
+    const user = c.get("user")!;
+    const region =
+      c.req.query("region")?.toUpperCase().slice(0, 2) ||
+      user.region ||
+      c.get("viewerRegion") ||
+      "NG";
+    const drops = await tmdb.getGlobalDrops(region);
+    const state = await syncAndListNotifications(db, user.id, region, drops.justDropped);
+    return c.json({ ok: true, ...state });
+  });
+
+  app.patch("/api/v1/notifications/prefs", requireAuth, async (c) => {
+    const body = await parseJsonBody(c, NotificationPrefsUpdateSchema);
+    if (!body.ok) return body.response;
+    const user = c.get("user")!;
+    const prefs = await updateNotificationPrefs(db, user.id, body.data, user.region || "NG");
+    return c.json({ ok: true, prefs });
+  });
+
+  app.post("/api/v1/notifications/read-all", requireAuth, async (c) => {
+    await markAllNotificationsRead(db, c.get("user")!.id);
+    return c.json({ ok: true });
+  });
+
+  app.post("/api/v1/notifications/:id/read", requireAuth, async (c) => {
+    await markNotificationRead(db, c.get("user")!.id, c.req.param("id"));
+    return c.json({ ok: true });
+  });
+
+  app.post("/api/v1/notifications/alerts", requireAuth, async (c) => {
+    const body = await parseJsonBody(c, FilmAlertUpsertSchema);
+    if (!body.ok) return body.response;
+    await upsertFilmAlert(db, c.get("user")!.id, body.data);
+    return c.json({ ok: true }, 201);
+  });
+
+  app.delete("/api/v1/notifications/alerts/:movieId", requireAuth, async (c) => {
+    const movieId = Number(c.req.param("movieId"));
+    if (!Number.isInteger(movieId) || movieId <= 0) {
+      return jsonError(c, 400, "INVALID_MOVIE_ID", "Movie ID must be a positive integer");
+    }
+    await removeFilmAlert(db, c.get("user")!.id, movieId);
+    return c.json({ ok: true });
   });
 
   app.notFound((c) => jsonError(c, 404, "NOT_FOUND", `No API route matches ${c.req.path}`));

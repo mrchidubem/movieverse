@@ -2,6 +2,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   ArrowLeft,
+  ArrowUpRight,
+  Bell,
   Bookmark,
   Eye,
   Heart,
@@ -10,8 +12,14 @@ import {
   Plus,
   Star,
 } from "lucide-react";
-import type { MovieDetail } from "@movieverse/shared";
-import { api, formatRuntime, tmdbImg } from "../lib/api";
+import { REGIONS, type MovieDetail } from "@movieverse/shared";
+import {
+  api,
+  cinemaShowtimesUrl,
+  formatRuntime,
+  providerWatchUrl,
+  tmdbImg,
+} from "../lib/api";
 import { useSession } from "../context/SessionContext";
 import { PosterArtwork } from "../components/PosterArtwork";
 import { PosterShelf } from "../components/FilmCard";
@@ -24,9 +32,11 @@ export function MovieDetailPage() {
     region,
     watchlistSet,
     favoriteSet,
+    alertSet,
     diaryRatings,
     toggleWatchlist,
     toggleFavorite,
+    toggleFilmAlert,
     setLogModalMovie,
     setAuthModal,
     setTrailerModal,
@@ -34,6 +44,7 @@ export function MovieDetailPage() {
   } = useSession();
 
   const [movie, setMovie] = useState<MovieDetail | null>(null);
+  const [watchRegion, setWatchRegion] = useState(region);
   const [reviews, setReviews] = useState<Awaited<ReturnType<typeof api.movieDetail>>["reviews"]>([]);
   const [revealedSpoilers, setRevealedSpoilers] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
@@ -49,6 +60,10 @@ export function MovieDetailPage() {
   const [listPickerOpen, setListPickerOpen] = useState(false);
 
   useEffect(() => {
+    setWatchRegion(region);
+  }, [region]);
+
+  useEffect(() => {
     window.scrollTo(0, 0);
     if (!Number.isInteger(movieId) || movieId <= 0) {
       setNotFound(true);
@@ -59,7 +74,7 @@ export function MovieDetailPage() {
     setLoading(true);
     setNotFound(false);
     api
-      .movieDetail(movieId, region)
+      .movieDetail(movieId, watchRegion)
       .then((res) => {
         if (!alive) return;
         setMovie(res.movie);
@@ -74,7 +89,7 @@ export function MovieDetailPage() {
     return () => {
       alive = false;
     };
-  }, [movieId, region]);
+  }, [movieId, watchRegion]);
 
   const openListPicker = async () => {
     if (!user) {
@@ -128,7 +143,7 @@ export function MovieDetailPage() {
         body: revBody,
         containsSpoilers: revSpoilers,
       });
-      const refreshed = await api.movieDetail(movie.id, region);
+      const refreshed = await api.movieDetail(movie.id, watchRegion);
       setReviews(refreshed.reviews);
       setRevHeadline("");
       setRevBody("");
@@ -141,7 +156,7 @@ export function MovieDetailPage() {
     }
   };
 
-  if (loading) {
+  if (loading && !movie) {
     return <div className="mv-card h-[420px] animate-pulse" aria-label="Loading film" />;
   }
 
@@ -158,7 +173,13 @@ export function MovieDetailPage() {
 
   const inWatchlist = watchlistSet.has(movie.id);
   const isFav = favoriteSet.has(movie.id);
+  const hasAlert = alertSet.has(movie.id);
   const myHalf = diaryRatings[movie.id];
+  const watchRegionName = REGIONS.find((r) => r.code === watchRegion)?.name || watchRegion;
+
+  const selectedMarket =
+    movie.providerMatrix.find((pm) => pm.region === watchRegion) || movie.providers;
+  const topStream = selectedMarket.flatrate[0] || selectedMarket.free?.[0] || null;
 
   return (
     <div className="space-y-9">
@@ -197,6 +218,7 @@ export function MovieDetailPage() {
             </div>
 
             <div className="md:col-span-9 space-y-3.5">
+              {/* Quiet Optical Metadata Line */}
               <div className="flex flex-wrap items-center gap-2 text-xs font-mono-num text-slate-300">
                 <span>{movie.releaseYear || "—"}</span>
                 {movie.runtime ? <span>· {formatRuntime(movie.runtime)}</span> : null}
@@ -208,8 +230,8 @@ export function MovieDetailPage() {
                   </span>
                 )}
                 {myHalf ? (
-                  <span className="rounded-full px-2.5 py-0.5 bg-emerald-500/25 text-emerald-200 font-semibold">
-                    Your rating: {(myHalf / 2).toFixed(1)} ★
+                  <span className="mv-backdrop-tag">
+                    Rated {(myHalf / 2).toFixed(1)} ★
                   </span>
                 ) : null}
               </div>
@@ -219,15 +241,16 @@ export function MovieDetailPage() {
               </h1>
 
               {movie.tagline && (
-                <p className="m-0 text-sm italic text-slate-300">“{movie.tagline}”</p>
+                <p className="m-0 -mt-1 pb-1 text-sm italic text-slate-300">“{movie.tagline}”</p>
               )}
 
+              {/* Smoked-Glass Genre Micro-Capsules */}
               <div className="flex flex-wrap gap-1.5">
                 {movie.genres.map((g) => (
                   <Link
                     key={g.id}
                     to={`/explore?genre=${g.id}`}
-                    className="rounded-full px-3 py-1 text-xs font-medium bg-white/10 text-slate-200 border border-white/15 no-underline hover:bg-white/20"
+                    className="mv-backdrop-tag"
                   >
                     {g.name}
                   </Link>
@@ -260,22 +283,53 @@ export function MovieDetailPage() {
               </dl>
 
               <div className="pt-2 flex flex-wrap items-center gap-2 relative">
+                {topStream && (
+                  <a
+                    href={providerWatchUrl(topStream.providerName, movie.title, selectedMarket.link)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 rounded-full px-4.5 h-9.5 text-xs sm:text-[13px] font-semibold no-underline"
+                    style={{ background: "#FFFFFF", color: "#0B0D11" }}
+                  >
+                    {topStream.logoPath ? (
+                      <img
+                        src={tmdbImg(topStream.logoPath, "w92")!}
+                        alt=""
+                        aria-hidden="true"
+                        className="h-4 w-4 rounded-[3px] object-cover"
+                      />
+                    ) : (
+                      <Play size={12} fill="currentColor" aria-hidden="true" />
+                    )}
+                    <span>Watch on {topStream.providerName.replace(/ Store$/i, "")}</span>
+                    <ArrowUpRight size={13} aria-hidden="true" />
+                  </a>
+                )}
+
                 {movie.trailer && (
                   <button
                     type="button"
                     onClick={() => setTrailerModal({ title: movie.title, video: movie.trailer! })}
-                    className="inline-flex items-center gap-2 rounded-full px-4.5 h-9.5 text-xs sm:text-[13px] font-semibold cursor-pointer border-0"
-                    style={{ background: "#FFFFFF", color: "#0B0D11" }}
+                    className="inline-flex items-center gap-2 rounded-full px-4 h-9.5 text-xs sm:text-[13px] font-semibold cursor-pointer"
+                    style={
+                      topStream
+                        ? {
+                            background: "rgba(255,255,255,0.14)",
+                            color: "#FFFFFF",
+                            border: "1px solid rgba(255,255,255,0.22)",
+                          }
+                        : { background: "#FFFFFF", color: "#0B0D11", border: 0 }
+                    }
                   >
-                    <Play size={13} fill="currentColor" aria-hidden="true" />
-                    <span>Watch Trailer</span>
+                    <Play size={12} fill="currentColor" aria-hidden="true" />
+                    <span>Trailer</span>
                   </button>
                 )}
 
                 <button
                   type="button"
                   onClick={() => (user ? setLogModalMovie(movie) : setAuthModal("login"))}
-                  className="inline-flex items-center gap-1.5 rounded-full px-4 h-9.5 text-xs sm:text-[13px] font-medium cursor-pointer bg-white/14 text-white border border-white/22"
+                  className="inline-flex items-center gap-1.5 rounded-full px-3.5 h-9.5 text-xs sm:text-[13px] font-medium cursor-pointer bg-white/12 text-white border border-white/20"
                 >
                   <Plus size={14} aria-hidden="true" />
                   <span>{myHalf ? "Log Rewatch" : "Log or Rate"}</span>
@@ -289,6 +343,16 @@ export function MovieDetailPage() {
                 >
                   <Bookmark size={13} fill={inWatchlist ? "currentColor" : "none"} aria-hidden="true" />
                   <span>{inWatchlist ? "Saved" : "Watchlist"}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void toggleFilmAlert(movie)}
+                  aria-pressed={hasAlert}
+                  className="inline-flex items-center gap-1.5 rounded-full px-3.5 h-9.5 text-xs sm:text-[13px] font-medium cursor-pointer bg-black/45 text-white border border-white/20"
+                >
+                  <Bell size={13} fill={hasAlert ? "currentColor" : "none"} aria-hidden="true" />
+                  <span>{hasAlert ? `Alert On (${watchRegion})` : "Notify Me"}</span>
                 </button>
 
                 <button
@@ -346,72 +410,243 @@ export function MovieDetailPage() {
         </div>
       </section>
 
-      {/* 2. Where to Watch + Cast & Crew */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <section aria-labelledby="sec-matrix" className="mv-card lg:col-span-6 overflow-hidden">
+      {/* 2. Official Trailers, Teasers & Clips Strip (When Multiple Videos Exist) */}
+      {movie.videos.length > 1 && (
+        <section aria-labelledby="mv-clips-heading" className="flex flex-col gap-3">
+          <h2 id="mv-clips-heading" className="m-0 text-sm font-semibold">Trailers, Teasers &amp; Clips</h2>
           <div
-            className="flex items-center justify-between px-5 py-3.5"
-            style={{ borderBottom: "1px solid var(--line)" }}
+            className="flex items-center gap-2 overflow-x-auto pb-1"
+            style={{ scrollbarWidth: "none" }}
           >
-            <h2 id="sec-matrix" className="text-sm font-semibold">
-              Where to Watch
-            </h2>
-            <span className="text-xs" style={{ color: "var(--muted)" }}>
-              6 countries
-            </span>
+            {movie.videos.map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                onClick={() => setTrailerModal({ title: movie.title, video: v })}
+                className="mv-btn mv-btn-sm"
+              >
+                <Play size={11} fill="currentColor" aria-hidden="true" />
+                <span>{v.name}</span>
+                <span className="text-[11px]" style={{ color: "var(--muted)" }}>
+                  · {v.type}
+                </span>
+              </button>
+            ))}
           </div>
-          <div className="mv-table-wrap">
-            <table className="mv-table">
-              <thead>
-                <tr>
-                  <th>Country</th>
-                  <th>Stream</th>
-                  <th>Rent or Buy</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(movie.providerMatrix || []).map((pm) => (
-                  <tr key={pm.region}>
-                    <td className="font-mono-num text-xs font-semibold">{pm.region}</td>
-                    <td>
-                      {pm.flatrate.length > 0 ? (
-                        <div className="flex flex-wrap gap-1">
-                          {pm.flatrate.slice(0, 2).map((p) => (
-                            <span key={p.providerId} className="mv-mark mv-mark-up">
-                              {p.providerName}
-                            </span>
-                          ))}
-                        </div>
-                      ) : (
-                        <span className="text-xs" style={{ color: "var(--muted)" }}>
-                          —
-                        </span>
-                      )}
-                    </td>
-                    <td>
-                      {pm.rent.length > 0 || pm.buy.length > 0 ? (
-                        <span className="mv-mark">
-                          {(pm.rent[0] || pm.buy[0]).providerName.replace(/ Store$/i, "")}
-                        </span>
-                      ) : (
-                        <span className="text-xs" style={{ color: "var(--muted)" }}>
-                          In cinemas / Unlisted
-                        </span>
-                      )}
-                    </td>
-                  </tr>
+        </section>
+      )}
+
+      {/* 3. Direct "How to Watch Now" Hub (24 Countries + Official Provider Links) + Cast */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <section aria-labelledby="sec-matrix" className="mv-card lg:col-span-7 p-5 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 id="sec-matrix" className="text-base font-semibold">
+                How to Watch Now
+              </h2>
+              <p className="mt-0.5 mb-0 text-xs" style={{ color: "var(--muted)" }}>
+                Click any platform to open {movie.title} directly in {watchRegionName}
+              </p>
+            </div>
+
+            <div>
+              <label htmlFor="mv-det-region" className="sr-only-clip">
+                Select streaming country
+              </label>
+              <select
+                id="mv-det-region"
+                value={watchRegion}
+                onChange={(e) => setWatchRegion(e.target.value)}
+                className="mv-select text-xs"
+                style={{ width: 175, minHeight: 34, height: 34 }}
+              >
+                {REGIONS.map((r) => (
+                  <option key={r.code} value={r.code}>
+                    {r.name} ({r.code})
+                  </option>
                 ))}
-              </tbody>
-            </table>
+              </select>
+            </div>
+          </div>
+
+          {/* Selected Country Direct Watch Chips */}
+          <div
+            className="rounded-xl p-4 space-y-3.5"
+            style={{ background: "var(--raised)" }}
+          >
+            {selectedMarket.flatrate.length > 0 && (
+              <div>
+                <div className="text-[11.5px] font-medium mb-2" style={{ color: "var(--muted)" }}>
+                  Stream with subscription in {watchRegionName}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {selectedMarket.flatrate.map((p) => (
+                    <a
+                      key={p.providerId}
+                      href={providerWatchUrl(p.providerName, movie.title, selectedMarket.link)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mv-watch-chip"
+                    >
+                      {p.logoPath && (
+                        <img
+                          src={tmdbImg(p.logoPath, "w92")!}
+                          alt=""
+                          aria-hidden="true"
+                          className="h-5 w-5 rounded-[4px] object-cover"
+                        />
+                      )}
+                      <span>{p.providerName}</span>
+                      <ArrowUpRight size={12} style={{ color: "var(--muted)" }} aria-hidden="true" />
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {(selectedMarket.free?.length || 0) > 0 && (
+              <div>
+                <div className="text-[11.5px] font-medium mb-2" style={{ color: "var(--muted)" }}>
+                  Watch free / ad-supported
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {selectedMarket.free.map((p) => (
+                    <a
+                      key={p.providerId}
+                      href={providerWatchUrl(p.providerName, movie.title, selectedMarket.link)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mv-watch-chip"
+                    >
+                      {p.logoPath && (
+                        <img
+                          src={tmdbImg(p.logoPath, "w92")!}
+                          alt=""
+                          aria-hidden="true"
+                          className="h-5 w-5 rounded-[4px] object-cover"
+                        />
+                      )}
+                      <span>{p.providerName}</span>
+                      <ArrowUpRight size={12} style={{ color: "var(--muted)" }} aria-hidden="true" />
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {(selectedMarket.rent.length > 0 || selectedMarket.buy.length > 0) && (
+              <div>
+                <div className="text-[11.5px] font-medium mb-2" style={{ color: "var(--muted)" }}>
+                  Rent or buy digitally
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {[...selectedMarket.rent, ...selectedMarket.buy]
+                    .filter((p, i, arr) => arr.findIndex((x) => x.providerId === p.providerId) === i)
+                    .slice(0, 6)
+                    .map((p) => (
+                      <a
+                        key={p.providerId}
+                        href={providerWatchUrl(p.providerName, movie.title, selectedMarket.link)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mv-watch-chip"
+                      >
+                        {p.logoPath && (
+                          <img
+                            src={tmdbImg(p.logoPath, "w92")!}
+                            alt=""
+                            aria-hidden="true"
+                            className="h-5 w-5 rounded-[4px] object-cover"
+                          />
+                        )}
+                        <span>{p.providerName.replace(/ Store$/i, "")}</span>
+                        <ArrowUpRight size={12} style={{ color: "var(--muted)" }} aria-hidden="true" />
+                      </a>
+                    ))}
+                </div>
+              </div>
+            )}
+
+            {selectedMarket.flatrate.length === 0 &&
+              (selectedMarket.free?.length || 0) === 0 &&
+              selectedMarket.rent.length === 0 &&
+              selectedMarket.buy.length === 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="text-xs" style={{ color: "var(--ink-2)" }}>
+                    Not yet listed on digital platforms in {watchRegionName}. Check local cinema showtimes or turn on a release alert.
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <a
+                      href={cinemaShowtimesUrl(movie.title, watchRegionName)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mv-btn mv-btn-sm"
+                    >
+                      <span>Cinema Showtimes</span>
+                      <ArrowUpRight size={12} aria-hidden="true" />
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => void toggleFilmAlert(movie)}
+                      className="mv-btn mv-btn-sm mv-btn-primary"
+                    >
+                      <Bell size={12} aria-hidden="true" />
+                      <span>{hasAlert ? "Alert Active" : "Notify When Streaming"}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+          </div>
+
+          {/* International Comparison Mini-Strip */}
+          <div>
+            <div className="text-xs font-medium mb-2" style={{ color: "var(--muted)" }}>
+              International availability snapshot
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+              {(movie.providerMatrix || []).slice(0, 6).map((pm) => {
+                const top = pm.flatrate[0] || pm.free?.[0] || pm.rent[0];
+                const isSub = Boolean(pm.flatrate[0] || pm.free?.[0]);
+                return (
+                  <button
+                    key={pm.region}
+                    type="button"
+                    onClick={() => setWatchRegion(pm.region)}
+                    className="flex items-center justify-between rounded-xl px-3 py-2 text-left cursor-pointer"
+                    style={{
+                      background: pm.region === watchRegion ? "var(--brand-soft)" : "var(--surface)",
+                      border: "1px solid var(--line)",
+                      color: "var(--ink)",
+                    }}
+                  >
+                    <span className="font-mono-num font-semibold">{pm.region}</span>
+                    {top ? (
+                      <span
+                        className="truncate max-w-[115px] text-[11.5px]"
+                        style={{ color: isSub ? "var(--up)" : "var(--ink-2)" }}
+                      >
+                        {top.providerName.replace(/ Store$/i, "")}
+                      </span>
+                    ) : (
+                      <span className="text-[11px]" style={{ color: "var(--muted)" }}>
+                        {movie.releaseDate && movie.releaseDate > new Date().toISOString().slice(0, 10)
+                          ? "Upcoming"
+                          : "Cinemas"}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </section>
 
-        <section aria-labelledby="sec-cast" className="mv-card lg:col-span-6 p-5">
-          <h2 id="sec-cast" className="text-sm font-semibold mb-3.5">
+        <section aria-labelledby="sec-cast" className="mv-card lg:col-span-5 p-5">
+          <h2 id="sec-cast" className="text-base font-semibold mb-3.5">
             Cast
           </h2>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-            {movie.cast.slice(0, 9).map((c) => (
+          <div className="grid grid-cols-2 gap-2.5">
+            {movie.cast.slice(0, 10).map((c) => (
               <div
                 key={`${c.id}_${c.character}`}
                 className="rounded-xl px-3 py-2.5"
@@ -427,7 +662,7 @@ export function MovieDetailPage() {
         </section>
       </div>
 
-      {/* 3. Reviews & Composer */}
+      {/* 4. Reviews & Composer */}
       <section aria-labelledby="sec-revs" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-7 space-y-3.5">
           <h2 id="sec-revs" className="text-lg font-semibold">
@@ -547,13 +782,13 @@ export function MovieDetailPage() {
         </div>
       </section>
 
-      {/* 4. More Like This */}
+      {/* 5. More Like This */}
       {movie.similar.length > 0 && (
         <section aria-labelledby="sec-sim" className="space-y-4">
           <h2 id="sec-sim" className="text-lg font-semibold">
             More Like This
           </h2>
-          <PosterShelf items={movie.similar.slice(0, 6).map((m) => ({ m }).m).map((m) => ({ movie: m }))} />
+          <PosterShelf items={movie.similar.slice(0, 6).map((m) => ({ movie: m }))} />
         </section>
       )}
     </div>

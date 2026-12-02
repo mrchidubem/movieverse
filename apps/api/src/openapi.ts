@@ -46,6 +46,9 @@ export const OPENAPI_SPEC = {
     "/api/v1/catalog/home": {
       get: { summary: "Spotlight, trending, now playing, top rated & editorial collections" },
     },
+    "/api/v1/catalog/drops": {
+      get: { summary: "Movies dropping today, recently released, and coming soon across any country or language" },
+    },
     "/api/v1/catalog/discover": {
       get: { summary: "Search or filter films by query, genre, decade, minimum rating, and sort" },
     },
@@ -94,6 +97,15 @@ export const OPENAPI_SPEC = {
     },
     "/api/v1/taste": {
       get: { summary: "Explainable cosine-similarity taste recommendations & viewing analytics" },
+    },
+    "/api/v1/notifications": {
+      get: { summary: "User's live release & streaming updates, preferences, and per-film alerts" },
+    },
+    "/api/v1/notifications/prefs": {
+      patch: { summary: "Update user's release & streaming notification settings" },
+    },
+    "/api/v1/notifications/alerts": {
+      post: { summary: "Subscribe to a release or streaming alert for a specific film" },
     },
   },
 } as const;

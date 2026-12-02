@@ -3,10 +3,15 @@ import type {
   DiscoverQuery,
   EditorialCollection,
   FavoriteUpsertInput,
+  FilmAlertItem,
+  FilmAlertUpsertInput,
   ListAddItemInput,
   ListCreateInput,
   MovieDetail,
   MovieSummary,
+  NotificationItem,
+  NotificationPrefs,
+  NotificationPrefsUpdate,
   ProfileUpdateInput,
   RegionalProviders,
   ReviewUpsertInput,
@@ -59,7 +64,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
 
 export function tmdbImg(
   path: string | null | undefined,
-  size: "w185" | "w342" | "w500" | "w780" | "w1280" = "w500"
+  size: "w92" | "w185" | "w342" | "w500" | "w780" | "w1280" = "w500"
 ): string | null {
   if (!path) return null;
   return `https://image.tmdb.org/t/p/${size}${path}`;
@@ -72,7 +77,40 @@ export function formatRuntime(mins: number | null | undefined): string {
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 
-/** Browser-side WebCrypto SHA-256 verification for Ranked Film Ballots */
+/**
+ * Direct Streaming & Cinema Watch URL Resolver.
+ * Opens the exact streaming platform search/title page (Netflix, Prime Video, Apple TV,
+ * Showmax, Disney+, MUBI, YouTube, Google Play, Max, Hulu, Canal+) or TMDB/JustWatch hub.
+ */
+export function providerWatchUrl(
+  providerName: string,
+  movieTitle: string,
+  fallbackLink?: string | null
+): string {
+  const q = encodeURIComponent(movieTitle);
+  const p = providerName.toLowerCase();
+  if (p.includes("netflix")) return `https://www.netflix.com/search?q=${q}`;
+  if (p.includes("prime") || p.includes("amazon")) return `https://www.primevideo.com/search/ref=atv_nb_sr?phrase=${q}`;
+  if (p.includes("apple")) return `https://tv.apple.com/search?term=${q}`;
+  if (p.includes("showmax")) return `https://www.showmax.com/ng/search?q=${q}`;
+  if (p.includes("disney")) return `https://www.disneyplus.com/search?q=${q}`;
+  if (p.includes("mubi")) return `https://mubi.com/en/search/films?query=${q}`;
+  if (p.includes("youtube")) return `https://www.youtube.com/results?search_query=${q}+full+movie`;
+  if (p.includes("google play")) return `https://play.google.com/store/search?q=${q}&c=movies`;
+  if (p.includes("max") || p.includes("hbo")) return `https://www.max.com/search?q=${q}`;
+  if (p.includes("hulu")) return `https://www.hulu.com/search?q=${q}`;
+  if (p.includes("rakuten")) return `https://www.rakuten.tv/uk/search?q=${q}`;
+  if (p.includes("canal")) return `https://www.canalplus.com/recherche/${q}`;
+  if (p.includes("plex")) return `https://watch.plex.tv/search?query=${q}`;
+  if (fallbackLink) return fallbackLink;
+  return `https://www.justwatch.com/us/search?q=${q}`;
+}
+
+export function cinemaShowtimesUrl(movieTitle: string, regionName: string): string {
+  return `https://www.google.com/search?q=${encodeURIComponent(`${movieTitle} showtimes ${regionName}`)}`;
+}
+
+/** Browser-side WebCrypto SHA-256 verification for Ranked Film Lists */
 export async function computeClientBallotSeal(
   slug: string,
   isRanked: boolean,
@@ -131,6 +169,21 @@ export const api = {
       upcoming: MovieSummary[];
       collections: EditorialCollection[];
     }>(`/api/v1/catalog/home${region ? `?region=${encodeURIComponent(region)}` : ""}`),
+  drops: (region?: string, language?: string) => {
+    const sp = new URLSearchParams();
+    if (region) sp.set("region", region);
+    if (language) sp.set("language", language);
+    const qs = sp.toString();
+    return apiFetch<{
+      ok: true;
+      region: string;
+      language: string | null;
+      todayIso: string;
+      justDropped: MovieSummary[];
+      droppingSoon: MovieSummary[];
+      source: string;
+    }>(`/api/v1/catalog/drops${qs ? `?${qs}` : ""}`);
+  },
   discover: (params: Partial<DiscoverQuery>) => {
     const sp = new URLSearchParams();
     for (const [k, v] of Object.entries(params)) {
@@ -328,4 +381,36 @@ export const api = {
       };
       recommendations: TasteRecommendation[];
     }>("/api/v1/taste"),
+  notifications: (region?: string) =>
+    apiFetch<{
+      ok: true;
+      prefs: NotificationPrefs;
+      alerts: FilmAlertItem[];
+      items: NotificationItem[];
+      unreadCount: number;
+    }>(`/api/v1/notifications${region ? `?region=${encodeURIComponent(region)}` : ""}`),
+  updateNotificationPrefs: (body: NotificationPrefsUpdate) =>
+    apiFetch<{ ok: true; prefs: NotificationPrefs }>("/api/v1/notifications/prefs", {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+  markAllNotificationsRead: () =>
+    apiFetch<{ ok: true }>("/api/v1/notifications/read-all", {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+  markNotificationRead: (id: string) =>
+    apiFetch<{ ok: true }>(`/api/v1/notifications/${encodeURIComponent(id)}/read`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+  upsertFilmAlert: (body: FilmAlertUpsertInput) =>
+    apiFetch<{ ok: true }>("/api/v1/notifications/alerts", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  removeFilmAlert: (movieId: number) =>
+    apiFetch<{ ok: true }>(`/api/v1/notifications/alerts/${movieId}`, {
+      method: "DELETE",
+    }),
 };

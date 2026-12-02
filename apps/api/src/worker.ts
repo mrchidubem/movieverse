@@ -23,7 +23,17 @@ export default {
       url.pathname === "/openapi.json";
 
     if (!isApi && bindings.ASSETS) {
-      return bindings.ASSETS.fetch(request);
+      const assetRes = await bindings.ASSETS.fetch(request);
+      const ct = assetRes.headers.get("content-type") || "";
+      if (ct.includes("text/html")) {
+        const headers = new Headers(assetRes.headers);
+        headers.set("Cache-Control", "no-cache, must-revalidate");
+        return new Response(assetRes.body, {
+          status: assetRes.status,
+          headers,
+        });
+      }
+      return assetRes;
     }
 
     const env = parseEnv({

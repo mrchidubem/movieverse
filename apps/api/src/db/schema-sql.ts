@@ -133,4 +133,41 @@ export const INITIAL_SCHEMA_STATEMENTS: readonly string[] = [
     hits INTEGER NOT NULL,
     reset_at INTEGER NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS notification_prefs (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    notify_watchlist_drops INTEGER NOT NULL DEFAULT 1,
+    notify_daily_drops INTEGER NOT NULL DEFAULT 1,
+    notify_streaming_arrivals INTEGER NOT NULL DEFAULT 1,
+    browser_push_enabled INTEGER NOT NULL DEFAULT 0,
+    preferred_languages TEXT NOT NULL DEFAULT '["en"]',
+    tracked_regions TEXT NOT NULL DEFAULT '["NG","US","GB"]',
+    updated_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS film_alerts (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    movie_id INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    poster_path TEXT,
+    release_date TEXT,
+    target_region TEXT NOT NULL DEFAULT 'NG',
+    channel TEXT NOT NULL DEFAULT 'any',
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, movie_id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_film_alerts_user ON film_alerts(user_id, created_at DESC)`,
+  `CREATE TABLE IF NOT EXISTS notifications (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    dedupe_key TEXT NOT NULL,
+    movie_id INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    poster_path TEXT,
+    region TEXT NOT NULL DEFAULT 'NG',
+    is_read INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    UNIQUE (user_id, dedupe_key)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, is_read ASC, created_at DESC)`,
 ];

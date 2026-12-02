@@ -380,13 +380,21 @@ describe("MovieVerse 3.0 — Principal Engineering & Security Suite", () => {
 
     const res = await workerEntry.fetch(new Request("https://movieverse.josephokafor.workers.dev/health"), {
       DB: d1Shim,
-      ASSETS: { fetch: async () => new Response("SPA HTML") } as unknown as Fetcher,
+      ASSETS: { fetch: async () => new Response("SPA HTML", { headers: { "content-type": "text/html; charset=utf-8" } }) } as unknown as Fetcher,
       NODE_ENV: "production",
       SESSION_SECRET: "prod-worker-secret-key-at-least-32-chars-long!",
     });
     expect(res.status).toBe(200);
     const data = await readJson(res);
     expect(data.runtime).toBe("cloudflare-workers");
+
+    const htmlRes = await workerEntry.fetch(new Request("https://movieverse.josephokafor.workers.dev/"), {
+      DB: d1Shim,
+      ASSETS: { fetch: async () => new Response("<!doctype html>", { headers: { "content-type": "text/html; charset=utf-8" } }) } as unknown as Fetcher,
+      NODE_ENV: "production",
+      SESSION_SECRET: "prod-worker-secret-key-at-least-32-chars-long!",
+    });
+    expect(htmlRes.headers.get("cache-control")).toBe("no-cache, must-revalidate");
   });
 
   it("10. Serves 6-Territory Streaming Radar and deterministic SHA-256 Ballot Seals", async () => {
@@ -417,5 +425,142 @@ describe("MovieVerse 3.0 — Principal Engineering & Security Suite", () => {
     expect(detailRes.status).toBe(200);
     const { list } = await readJson(detailRes);
     expect(list.sealHash).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it("11. Serves Global Daily Drops across 25 countries and D1-backed Release Notifications & Film Alerts", async () => {
+    const { app } = makeTestApp();
+
+    // 1. Live Global Drops endpoint (supports any of 25 cinema markets + world languages)
+    const dropsRes = await app.request("/api/v1/catalog/drops?region=KR&language=ko");
+    expect(dropsRes.status).toBe(200);
+    const drops = await readJson(dropsRes);
+    expect(drops.region).toBe("KR");
+    expect(Array.isArray(drops.justDropped)).toBe(true);
+    expect(Array.isArray(drops.droppingSoon)).toBe(true);
+    expect(drops.justDropped.length).toBeGreaterThan(0);
+
+    // 2. Authenticated Notification Center + Settings + Per-Film Alerts
+    const demoRes = await app.request("/api/v1/auth/demo", { method: "POST" });
+    const cookie = extractSessionCookie(demoRes);
+    const { csrfToken } = await readJson(demoRes);
+
+    const feedRes = await app.request("/api/v1/notifications?region=NG", {
+      headers: { Cookie: cookie },
+    });
+    expect(feedRes.status).toBe(200);
+    const feed = await readJson(feedRes);
+    expect(feed.prefs.notifyDailyDrops).toBe(true);
+    expect(feed.items.length).toBeGreaterThan(0);
+    expect(feed.unreadCount).toBeGreaterThan(0);
+
+    // CSRF is enforced on alert subscriptions
+    const alertBody = JSON.stringify({
+      movieId: 1013865,
+      title: "Mami Wata",
+      posterPath: null,
+      releaseDate: "2023-09-08",
+      targetRegion: "ng",
+    });
+    const noCsrfAlert = await app.request("/api/v1/notifications/alerts", {
+      method: "POST",
+      headers: { Cookie: cookie, "Content-Type": "application/json" },
+      body: alertBody,
+    });
+    expect(noCsrfAlert.status).toBe(403);
+
+    // Subscribe to a per-film release alert
+    const alertRes = await app.request("/api/v1/notifications/alerts", {
+      method: "POST",
+      headers: { Cookie: cookie, "X-CSRF-Token": csrfToken, "Content-Type": "application/json" },
+      body: alertBody,
+    });
+    expect(alertRes.status).toBe(201);
+
+    // Next feed sync materialises the triggered alert (release date has passed)
+    const feedWithAlert = await readJson(
+      await app.request("/api/v1/notifications?region=NG", { headers: { Cookie: cookie } })
+    );
+    expect(feedWithAlert.alerts.some((a: { movieId: number; targetRegion: string }) => a.movieId === 1013865 && a.targetRegion === "NG")).toBe(true);
+    expect(feedWithAlert.items.some((i: { kind: string; movieId: number }) => i.kind === "alert_triggered" && i.movieId === 1013865)).toBe(true);
+
+    // Update notification settings
+    const prefsRes = await app.request("/api/v1/notifications/prefs", {
+      method: "PATCH",
+      headers: { Cookie: cookie, "X-CSRF-Token": csrfToken, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        browserPushEnabled: true,
+        preferredLanguages: ["ja", "ko"],
+        trackedRegions: ["jp", "kr", "ng"],
+      }),
+    });
+    expect(prefsRes.status).toBe(200);
+    const updated = await readJson(prefsRes);
+    expect(updated.prefs.browserPushEnabled).toBe(true);
+    expect(updated.prefs.notifyDailyDrops).toBe(true);
+    expect(updated.prefs.preferredLanguages).toEqual(["ja", "ko"]);
+    expect(updated.prefs.trackedRegions).toEqual(["JP", "KR", "NG"]);
+
+    // Unsubscribing removes the alert
+    const delRes = await app.request("/api/v1/notifications/alerts/1013865", {
+      method: "DELETE",
+      headers: { Cookie: cookie, "X-CSRF-Token": csrfToken },
+    });
+    expect(delRes.status).toBe(200);
+
+    // Mark all notifications read -> unreadCount drops to 0
+    const readAllRes = await app.request("/api/v1/notifications/read-all", {
+      method: "POST",
+      headers: {
+        Cookie: cookie,
+        "X-CSRF-Token": csrfToken,
+      },
+    });
+    expect(readAllRes.status).toBe(200);
+
+    const feedAfterRead = await readJson(
+      await app.request("/api/v1/notifications?region=NG", { headers: { Cookie: cookie } })
+    );
+    expect(feedAfterRead.unreadCount).toBe(0);
+  });
+
+  it("12. Widens the release window adaptively for low-volume cinema languages (e.g. Yoruba)", async () => {
+    const calls: string[] = [];
+    const raw = (id: number, title: string, date: string) => ({
+      id,
+      title,
+      overview: "",
+      poster_path: `/p${id}.jpg`,
+      backdrop_path: null,
+      release_date: date,
+      vote_average: 0,
+      vote_count: 0,
+      genre_ids: [18],
+      original_language: "yo",
+    });
+    const mockFetch: typeof fetch = async (input) => {
+      const url = new URL(String(input));
+      calls.push(url.searchParams.get("sort_by") || "");
+      const sort = url.searchParams.get("sort_by");
+      const results =
+        sort === "primary_release_date.desc"
+          ? [raw(9001, "Recent Yoruba Feature", "2026-09-14")]
+          : sort === "primary_release_date.asc"
+            ? [raw(9002, "Upcoming Yoruba Epic", "2027-02-01")]
+            : [];
+      return new Response(JSON.stringify({ page: 1, total_pages: 1, total_results: results.length, results }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    };
+
+    const { app } = makeTestApp({ apiKey: "test_tmdb_v3_key_0123456789", fetcher: mockFetch });
+    const res = await app.request("/api/v1/catalog/drops?region=NG&language=yo");
+    expect(res.status).toBe(200);
+    const body = await readJson(res);
+    expect(body.language).toBe("yo");
+    expect(body.justDropped.map((m: { id: number }) => m.id)).toEqual([9001]);
+    expect(body.droppingSoon.map((m: { id: number }) => m.id)).toEqual([9002]);
+    expect(calls).toContain("primary_release_date.desc");
+    expect(calls).toContain("primary_release_date.asc");
   });
 });

@@ -7,7 +7,15 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { MovieSummary, UserPublic, VideoItem } from "@movieverse/shared";
+import type {
+  FilmAlertItem,
+  MovieSummary,
+  NotificationItem,
+  NotificationPrefs,
+  NotificationPrefsUpdate,
+  UserPublic,
+  VideoItem,
+} from "@movieverse/shared";
 import { api, setCsrfToken } from "../lib/api";
 
 export interface ToastItem {
@@ -15,6 +23,15 @@ export interface ToastItem {
   text: string;
   tone: "default" | "error";
 }
+
+const DEFAULT_PREFS: NotificationPrefs = {
+  notifyWatchlistDrops: true,
+  notifyDailyDrops: true,
+  notifyStreamingArrivals: true,
+  browserPushEnabled: false,
+  preferredLanguages: ["en"],
+  trackedRegions: ["NG", "US", "GB"],
+};
 
 interface SessionContextValue {
   user: UserPublic | null;
@@ -24,14 +41,22 @@ interface SessionContextValue {
   setRegion: (code: string) => void;
   theme: "light" | "dark";
   toggleTheme: () => void;
-  rail: boolean;
-  toggleRail: () => void;
   viewMode: "grid" | "table";
   setViewMode: (v: "grid" | "table") => void;
   watchlistSet: Set<number>;
   favoriteSet: Set<number>;
+  alertSet: Set<number>;
   diaryRatings: Record<number, number | null>;
+  notifications: NotificationItem[];
+  unreadCount: number;
+  notificationPrefs: NotificationPrefs;
+  filmAlerts: FilmAlertItem[];
   refreshLibraryStatus: () => Promise<void>;
+  refreshNotifications: () => Promise<void>;
+  updateNotificationPrefs: (patch: NotificationPrefsUpdate) => Promise<void>;
+  markAllNotificationsRead: () => Promise<void>;
+  markNotificationRead: (id: string) => Promise<void>;
+  toggleFilmAlert: (movie: MovieSummary, channel?: "any" | "streaming" | "theatrical") => Promise<void>;
   login: (email: string, password: string) => Promise<boolean>;
   register: (name: string, email: string, password: string) => Promise<boolean>;
   launchDemo: () => Promise<boolean>;
@@ -71,13 +96,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<"light" | "dark">(() =>
     document.documentElement.dataset.theme === "dark" ? "dark" : "light"
   );
-  const [rail, setRail] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem("mv:rail") === "1";
-    } catch {
-      return false;
-    }
-  });
   const [viewMode, setViewModeState] = useState<"grid" | "table">(() => {
     try {
       return localStorage.getItem("mv:view") === "table" ? "table" : "grid";
@@ -89,13 +107,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [watchlistSet, setWatchlistSet] = useState<Set<number>>(new Set());
   const [favoriteSet, setFavoriteSet] = useState<Set<number>>(new Set());
   const [diaryRatings, setDiaryRatings] = useState<Record<number, number | null>>({});
-  const [toasts, setToasts] = useState<ToastItem[]>([]);
 
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [notificationPrefs, setNotificationPrefs] = useState<NotificationPrefs>(DEFAULT_PREFS);
+  const [filmAlerts, setFilmAlerts] = useState<FilmAlertItem[]>([]);
+
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [authModal, setAuthModal] = useState<"login" | "register" | null>(null);
   const [logModalMovie, setLogModalMovie] = useState<(MovieSummary & { runtime?: number | null }) | null>(null);
   const [trailerModal, setTrailerModal] = useState<{ title: string; video: VideoItem } | null>(null);
   const [inspectorMovieId, setInspectorMovieId] = useState<number | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
+
+  const alertSet = useMemo(() => new Set(filmAlerts.map((a) => a.movieId)), [filmAlerts]);
 
   const toast = useCallback((text: string, tone: "default" | "error" = "default") => {
     const id = ++toastSeq;
@@ -111,17 +136,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       document.documentElement.dataset.theme = next;
       try {
         localStorage.setItem("mv:theme", next);
-      } catch {}
-      return next;
-    });
-  }, []);
-
-  const toggleRail = useCallback(() => {
-    setRail((prev) => {
-      const next = !prev;
-      document.documentElement.dataset.rail = next ? "1" : "0";
-      try {
-        localStorage.setItem("mv:rail", next ? "1" : "0");
       } catch {}
       return next;
     });
@@ -159,6 +173,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const refreshNotifications = useCallback(async () => {
+    try {
+      const res = await api.notifications(region);
+      setNotifications(res.items);
+      setUnreadCount(res.unreadCount);
+      setNotificationPrefs(res.prefs);
+      setFilmAlerts(res.alerts);
+    } catch {
+      setNotifications([]);
+      setUnreadCount(0);
+    }
+  }, [region]);
+
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -167,13 +194,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (!alive) return;
         setCsrfToken(me.csrfToken);
         setUser(me.user);
+        const activeReg = me.user?.region || me.viewerRegion || "NG";
         if (me.user?.region) {
           setRegionState(me.user.region);
         } else if (me.viewerRegion && !localStorage.getItem("mv:region")) {
           setRegionState(me.viewerRegion);
         }
         if (me.user) {
-          await refreshLibraryStatus();
+          await Promise.all([
+            refreshLibraryStatus(),
+            api.notifications(activeReg).then((n) => {
+              if (!alive) return;
+              setNotifications(n.items);
+              setUnreadCount(n.unreadCount);
+              setNotificationPrefs(n.prefs);
+              setFilmAlerts(n.alerts);
+            }),
+          ]);
         }
       } catch {
         // Cold boot
@@ -187,17 +224,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [refreshLibraryStatus]);
 
   useEffect(() => {
+    if (user) {
+      void refreshNotifications();
+    }
+  }, [user, region, refreshNotifications]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName || "";
       const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(tag);
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") || (e.key === "/" && !typing)) {
         e.preventDefault();
         setPaletteOpen((prev) => !prev);
-        return;
-      }
-      if (e.key === "[" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        e.preventDefault();
-        toggleRail();
         return;
       }
       if (e.key === "Escape") {
@@ -208,7 +246,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [toggleRail]);
+  }, []);
 
   const login = useCallback(
     async (email: string, password: string) => {
@@ -218,7 +256,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setCsrfToken(res.csrfToken);
         setUser(res.user);
         if (res.user.region) setRegion(res.user.region);
-        await refreshLibraryStatus();
+        await Promise.all([refreshLibraryStatus(), refreshNotifications()]);
         setAuthModal(null);
         toast(`Signed in as ${res.user.name}`);
         return true;
@@ -229,7 +267,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setBusyAuth(false);
       }
     },
-    [refreshLibraryStatus, setRegion, toast]
+    [refreshLibraryStatus, refreshNotifications, setRegion, toast]
   );
 
   const register = useCallback(
@@ -239,9 +277,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const res = await api.register({ name, email, password, region });
         setCsrfToken(res.csrfToken);
         setUser(res.user);
-        await refreshLibraryStatus();
+        await Promise.all([refreshLibraryStatus(), refreshNotifications()]);
         setAuthModal(null);
-        toast(`Workspace created for ${res.user.name}`);
+        toast(`Welcome, ${res.user.name}`);
         return true;
       } catch (err) {
         toast(err instanceof Error ? err.message : "Registration failed", "error");
@@ -250,7 +288,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setBusyAuth(false);
       }
     },
-    [refreshLibraryStatus, region, toast]
+    [refreshLibraryStatus, refreshNotifications, region, toast]
   );
 
   const launchDemo = useCallback(async () => {
@@ -259,17 +297,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const res = await api.launchDemo();
       setCsrfToken(res.csrfToken);
       setUser(res.user);
-      await refreshLibraryStatus();
+      await Promise.all([refreshLibraryStatus(), refreshNotifications()]);
       setAuthModal(null);
-      toast("Demo Screening Workspace active · Adaeze Okafor");
+      toast("Demo profile active · Adaeze Okafor");
       return true;
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Could not launch demo workspace", "error");
+      toast(err instanceof Error ? err.message : "Could not launch demo profile", "error");
       return false;
     } finally {
       setBusyAuth(false);
     }
-  }, [refreshLibraryStatus, toast]);
+  }, [refreshLibraryStatus, refreshNotifications, toast]);
 
   const logout = useCallback(async () => {
     try {
@@ -280,7 +318,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setWatchlistSet(new Set());
     setFavoriteSet(new Set());
     setDiaryRatings({});
-    toast("Session closed");
+    setNotifications([]);
+    setUnreadCount(0);
+    setFilmAlerts([]);
+    toast("Signed out");
   }, [toast]);
 
   const toggleWatchlist = useCallback(
@@ -312,7 +353,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             note: "",
             priority: "normal",
           });
-          toast(`Added "${movie.title}" to Watchlist`);
+          toast(`Saved "${movie.title}" to Watchlist`);
         }
       } catch (err) {
         await refreshLibraryStatus();
@@ -349,7 +390,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             genreIds: movie.genreIds || [],
             director: movie.director || "",
           });
-          toast(`Saved "${movie.title}" to Favorites`);
+          toast(`Added "${movie.title}" to Favorites`);
         }
       } catch (err) {
         await refreshLibraryStatus();
@@ -357,6 +398,76 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
     },
     [favoriteSet, refreshLibraryStatus, toast, user]
+  );
+
+  const toggleFilmAlert = useCallback(
+    async (movie: MovieSummary, channel: "any" | "streaming" | "theatrical" = "any") => {
+      if (!user) {
+        setAuthModal("login");
+        return;
+      }
+      const active = alertSet.has(movie.id);
+      try {
+        if (active) {
+          await api.removeFilmAlert(movie.id);
+          setFilmAlerts((prev) => prev.filter((a) => a.movieId !== movie.id));
+          toast(`Removed release alert for "${movie.title}"`);
+        } else {
+          await api.upsertFilmAlert({
+            movieId: movie.id,
+            title: movie.title,
+            posterPath: movie.posterPath,
+            releaseDate: movie.releaseDate,
+            targetRegion: region,
+            channel,
+          });
+          await refreshNotifications();
+          toast(`Alert set · We'll notify you when "${movie.title}" drops in ${region}`);
+        }
+      } catch (err) {
+        toast(err instanceof Error ? err.message : "Could not update alert", "error");
+      }
+    },
+    [alertSet, refreshNotifications, region, toast, user]
+  );
+
+  const updatePrefsHandler = useCallback(
+    async (patch: NotificationPrefsUpdate) => {
+      if (!user) return;
+      try {
+        if (patch.browserPushEnabled && "Notification" in window && Notification.permission === "default") {
+          await Notification.requestPermission().catch(() => {});
+        }
+        const res = await api.updateNotificationPrefs(patch);
+        setNotificationPrefs(res.prefs);
+        await refreshNotifications();
+        toast("Notification preferences updated");
+      } catch (err) {
+        toast(err instanceof Error ? err.message : "Could not update notification settings", "error");
+      }
+    },
+    [refreshNotifications, toast, user]
+  );
+
+  const markAllReadHandler = useCallback(async () => {
+    if (!user) return;
+    setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    setUnreadCount(0);
+    try {
+      await api.markAllNotificationsRead();
+    } catch {}
+  }, [user]);
+
+  const markOneReadHandler = useCallback(
+    async (id: string) => {
+      if (!user) return;
+      setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
+      setUnreadCount((prev) => Math.max(0, prev - 1));
+      try {
+        await api.markNotificationRead(id);
+      } catch {}
+    },
+    [user]
   );
 
   const value = useMemo<SessionContextValue>(
@@ -368,14 +479,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setRegion,
       theme,
       toggleTheme,
-      rail,
-      toggleRail,
       viewMode,
       setViewMode,
       watchlistSet,
       favoriteSet,
+      alertSet,
       diaryRatings,
+      notifications,
+      unreadCount,
+      notificationPrefs,
+      filmAlerts,
       refreshLibraryStatus,
+      refreshNotifications,
+      updateNotificationPrefs: updatePrefsHandler,
+      markAllNotificationsRead: markAllReadHandler,
+      markNotificationRead: markOneReadHandler,
+      toggleFilmAlert,
       login,
       register,
       launchDemo,
@@ -404,14 +523,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setRegion,
       theme,
       toggleTheme,
-      rail,
-      toggleRail,
       viewMode,
       setViewMode,
       watchlistSet,
       favoriteSet,
+      alertSet,
       diaryRatings,
+      notifications,
+      unreadCount,
+      notificationPrefs,
+      filmAlerts,
       refreshLibraryStatus,
+      refreshNotifications,
+      updatePrefsHandler,
+      markAllReadHandler,
+      markOneReadHandler,
+      toggleFilmAlert,
       login,
       register,
       launchDemo,

@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Bookmark, Eye, Plus, Star } from "lucide-react";
+import { Bell, Bookmark, Eye, Plus, Star } from "lucide-react";
 import { GENRE_BY_ID, type MovieSummary } from "@movieverse/shared";
 import { useSession } from "../context/SessionContext";
 import { PosterArtwork } from "./PosterArtwork";
@@ -8,25 +8,31 @@ export interface EnrichedMovieItem {
   movie: MovieSummary;
   matchScore?: number;
   reasons?: string[];
+  releaseBadge?: string;
 }
 
 /**
- * Poster-Pure Cinema Card (Apple TV / MUBI / Letterboxd Patron Restraint).
- * Clean 2:3 artwork + subtle floating quick actions + calm typography underneath.
+ * Poster-Pure Cinema Card.
+ * Unobstructed 2:3 theatrical artwork — zero colored stickers covering posters.
+ * Match %, personal rating, and release dates sit cleanly in the typographic caption.
  */
 export function FilmCard({
   movie,
   matchScore,
   reasons,
+  releaseBadge,
 }: {
   movie: MovieSummary;
   matchScore?: number;
   reasons?: string[];
+  releaseBadge?: string;
 }) {
   const {
     watchlistSet,
+    alertSet,
     diaryRatings,
     toggleWatchlist,
+    toggleFilmAlert,
     setLogModalMovie,
     setInspectorMovieId,
     user,
@@ -34,7 +40,10 @@ export function FilmCard({
   } = useSession();
 
   const inWatchlist = watchlistSet.has(movie.id);
+  const hasAlert = alertSet.has(movie.id);
   const myHalf = diaryRatings[movie.id];
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const isUpcoming = Boolean(movie.releaseDate && movie.releaseDate > todayIso);
   const year = movie.releaseYear || (movie.releaseDate ? movie.releaseDate.slice(0, 4) : "—");
   const primaryGenre = movie.genreIds?.[0] ? GENRE_BY_ID[movie.genreIds[0]] : null;
 
@@ -50,49 +59,30 @@ export function FilmCard({
           />
         </Link>
 
-        {matchScore !== undefined && (
-          <span
-            className="font-mono-num"
-            style={{
-              position: "absolute",
-              top: 8,
-              left: 8,
-              padding: "2px 7px",
-              borderRadius: 999,
-              fontSize: "10.5px",
-              fontWeight: 600,
-              background: "rgba(10, 104, 71, 0.9)",
-              color: "#FFFFFF",
-              backdropFilter: "blur(6px)",
-            }}
-          >
-            {matchScore}% match
-          </span>
-        )}
-
-        {myHalf ? (
-          <span
-            className="font-mono-num"
-            style={{
-              position: "absolute",
-              top: 8,
-              right: 8,
-              padding: "2px 7px",
-              borderRadius: 999,
-              fontSize: "10.5px",
-              fontWeight: 600,
-              background: "rgba(15, 20, 25, 0.82)",
-              color: "#FBBF24",
-              backdropFilter: "blur(6px)",
-            }}
-            title="Your logged rating"
-          >
-            {(myHalf / 2).toFixed(1)} ★
-          </span>
-        ) : null}
-
-        {/* Subtle Floating Quick Actions (Hover on Desktop, Clean Corner on Touch) */}
+        {/* Subtle Smoked-Glass Quick Actions on Hover / Focus */}
         <div className="mv-poster-actions">
+          {isUpcoming && (
+            <button
+              type="button"
+              onClick={() => void toggleFilmAlert(movie)}
+              aria-pressed={hasAlert}
+              aria-label={
+                hasAlert
+                  ? `Remove release alert for ${movie.title}`
+                  : `Notify me when ${movie.title} releases`
+              }
+              title={hasAlert ? "Release alert active" : "Notify me when available"}
+              className="mv-glass-pill"
+              style={
+                hasAlert
+                  ? { background: "#F3F4F6", color: "#0B0D11", borderColor: "#FFFFFF" }
+                  : undefined
+              }
+            >
+              <Bell size={13} fill={hasAlert ? "currentColor" : "none"} aria-hidden="true" />
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => void toggleWatchlist(movie)}
@@ -126,8 +116,8 @@ export function FilmCard({
           <button
             type="button"
             onClick={() => setInspectorMovieId(movie.id)}
-            aria-label={`Quick view ${movie.title}`}
-            title="Quick preview"
+            aria-label={`Preview ${movie.title}`}
+            title="Quick preview & how to watch"
             className="mv-glass-pill"
           >
             <Eye size={13} aria-hidden="true" />
@@ -135,7 +125,7 @@ export function FilmCard({
         </div>
       </div>
 
-      {/* Calm Caption Below Poster */}
+      {/* Clean Typographic Caption Beneath Poster */}
       <div className="pt-2.5 px-0.5 min-w-0">
         <Link
           to={`/movie/${movie.id}`}
@@ -150,29 +140,41 @@ export function FilmCard({
           className="mt-0.5 flex items-center gap-1.5 text-xs font-mono-num"
           style={{ color: "var(--muted)" }}
         >
-          <span>{year}</span>
-          {primaryGenre && (
+          <span>{releaseBadge || year}</span>
+          {!releaseBadge && primaryGenre && (
             <>
               <span aria-hidden="true">·</span>
               <span className="font-sans truncate">{primaryGenre}</span>
             </>
           )}
-          {movie.voteAverage > 0 && (
+          {myHalf ? (
+            <span className="ml-auto font-semibold" style={{ color: "var(--warn)" }}>
+              You {(myHalf / 2).toFixed(1)}★
+            </span>
+          ) : movie.voteAverage > 0 ? (
             <span className="ml-auto inline-flex items-center gap-0.5">
               <Star size={10.5} fill="currentColor" style={{ color: "var(--warn)" }} aria-hidden="true" />
               {movie.voteAverage.toFixed(1)}
             </span>
-          )}
+          ) : null}
         </div>
 
-        {reasons && reasons[0] && (
-          <p
-            className="mt-1 mb-0 text-[11.5px] leading-snug line-clamp-1"
-            style={{ color: "var(--muted)" }}
-          >
+        {matchScore !== undefined ? (
+          <div className="mt-0.5 flex items-center gap-1.5 text-[11.5px] min-w-0">
+            <span className="font-mono-num font-semibold shrink-0" style={{ color: "var(--up)" }}>
+              {matchScore}% match
+            </span>
+            {reasons?.[0] && (
+              <span className="truncate" style={{ color: "var(--muted)" }}>
+                · {reasons[0]}
+              </span>
+            )}
+          </div>
+        ) : reasons?.[0] ? (
+          <p className="mt-0.5 mb-0 text-[11.5px] truncate" style={{ color: "var(--muted)" }}>
             {reasons[0]}
           </p>
-        )}
+        ) : null}
       </div>
     </article>
   );
@@ -190,6 +192,7 @@ export function PosterShelf({ items }: { items: EnrichedMovieItem[] }) {
           movie={it.movie}
           matchScore={it.matchScore}
           reasons={it.reasons}
+          releaseBadge={it.releaseBadge}
         />
       ))}
     </div>
@@ -225,6 +228,7 @@ export function CatalogCollection({
             movie={it.movie}
             matchScore={it.matchScore}
             reasons={it.reasons}
+            releaseBadge={it.releaseBadge}
           />
         ))}
       </div>
@@ -239,7 +243,7 @@ export function CatalogCollection({
             <tr>
               <th style={{ width: 44 }}>#</th>
               <th>Film</th>
-              <th>Year</th>
+              <th>Release</th>
               <th>Genre</th>
               <th>Rating</th>
               {items.some((x) => x.matchScore !== undefined) && <th>Match</th>}
@@ -285,7 +289,7 @@ export function CatalogCollection({
                     </div>
                   </td>
                   <td className="font-mono-num text-xs" style={{ color: "var(--muted)" }}>
-                    {m.releaseYear || m.releaseDate?.slice(0, 4) || "—"}
+                    {m.releaseDate || m.releaseYear || "—"}
                   </td>
                   <td>
                     <span className="text-xs" style={{ color: "var(--ink-2)" }}>
@@ -301,8 +305,8 @@ export function CatalogCollection({
                       <Star size={11} fill="currentColor" style={{ color: "var(--warn)" }} aria-hidden="true" />
                       <span className="font-semibold">{m.voteAverage > 0 ? m.voteAverage.toFixed(1) : "—"}</span>
                       {myHalf ? (
-                        <span className="mv-mark mv-mark-warn ml-1">
-                          You {(myHalf / 2).toFixed(1)}★
+                        <span className="ml-1 font-semibold" style={{ color: "var(--warn)" }}>
+                          · You {(myHalf / 2).toFixed(1)}★
                         </span>
                       ) : null}
                     </div>
@@ -310,7 +314,9 @@ export function CatalogCollection({
                   {items.some((x) => x.matchScore !== undefined) && (
                     <td>
                       {matchScore !== undefined ? (
-                        <span className="mv-mark mv-mark-up font-mono-num">{matchScore}%</span>
+                        <span className="font-mono-num text-xs font-semibold" style={{ color: "var(--up)" }}>
+                          {matchScore}%
+                        </span>
                       ) : (
                         <span className="text-xs" style={{ color: "var(--muted)" }}>
                           —

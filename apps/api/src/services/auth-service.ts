@@ -240,7 +240,7 @@ export async function createDemoSandbox(db: DatabasePort, viewerRegion = "NG"): 
       notes: "Greig Fraser's infrared Harkonnen arena sequence and Zimmer's low brass feel monumental even on rewatch.",
     },
     {
-      id: 649609,
+      id: 665429,
       daysAgo: 6,
       half: 9,
       rewatch: 0,
@@ -280,7 +280,7 @@ export async function createDemoSandbox(db: DatabasePort, viewerRegion = "NG"): 
       notes: "Christopher Doyle's framing through doorways and rain — pure visual poetry.",
     },
     {
-      id: 1064213,
+      id: 1013865,
       daysAgo: 44,
       half: 8,
       rewatch: 0,
@@ -341,7 +341,7 @@ export async function createDemoSandbox(db: DatabasePort, viewerRegion = "NG"): 
     });
   }
 
-  for (const favId of [496243, 693134, 649609, 843, 129]) {
+  for (const favId of [496243, 693134, 665429, 843, 129]) {
     const f = findFilm(favId);
     statements.push({
       sql: `INSERT INTO favorites (user_id, movie_id, title, poster_path, backdrop_path, release_date, vote_average, genre_ids, director, created_at)
@@ -444,10 +444,10 @@ export async function createDemoSandbox(db: DatabasePort, viewerRegion = "NG"): 
 
   const listPicks: [number, string][] = [
     [496243, "Every camera movement across the Park house threshold measures social altitude."],
-    [649609, "Lagos captured with patience, tenderness, and grainy 16mm honesty."],
+    [665429, "Lagos captured with patience, tenderness, and grainy 16mm honesty."],
     [693134, "Blockbuster cinema operating with the discipline of 1970s epic filmmaking."],
     [329865, "Turns a first-contact thriller into an intimate meditation on time."],
-    [1064213, "C.J. Obasi's monochrome compositions belong in a gallery."],
+    [1013865, "C.J. Obasi's monochrome compositions belong in a gallery."],
   ];
   listPicks.forEach(([mId, note], idx) => {
     const f = findFilm(mId);
@@ -470,6 +470,30 @@ export async function createDemoSandbox(db: DatabasePort, viewerRegion = "NG"): 
       ],
     });
   });
+
+  // Seed default notification preferences + 2 release alerts + initial updates
+  statements.push(
+    {
+      sql: `INSERT INTO notification_prefs (user_id, notify_watchlist_drops, notify_daily_drops, notify_streaming_arrivals, browser_push_enabled, preferred_languages, tracked_regions, updated_at)
+            VALUES (?, 1, 1, 1, 0, ?, ?, ?)`,
+      params: [userId, JSON.stringify(["en", "yo", "ko", "fr"]), JSON.stringify([viewerRegion, "US", "GB"]), nowIso],
+    },
+    {
+      sql: `INSERT INTO notifications (id, user_id, dedupe_key, movie_id, kind, title, body, poster_path, region, is_read, created_at)
+            VALUES (?, ?, ?, ?, 'streaming_live', ?, ?, ?, ?, 0, ?)`,
+      params: [
+        `ntf_${randomHex(8)}`,
+        userId,
+        `stream_${dune.id}_${viewerRegion}`,
+        dune.id,
+        `${dune.title} is streaming now`,
+        `Available to stream in ${viewerRegion} — tap to open direct watch options.`,
+        dune.posterPath,
+        viewerRegion,
+        nowIso,
+      ],
+    }
+  );
 
   await db.batch(statements);
 

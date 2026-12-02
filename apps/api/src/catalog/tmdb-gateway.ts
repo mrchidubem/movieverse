@@ -52,6 +52,10 @@ function normalizeMovieSummary(raw: TmdbRawMovie): MovieSummary {
   };
 }
 
+function isoDaysFromNow(offsetDays: number): string {
+  return new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
+}
+
 /** Bounded L1 RAM Cache (prevents unbounded heap growth — max 240 keys) */
 class BoundedLru<T> {
   private map = new Map<string, { value: T; freshUntil: number }>();
@@ -162,7 +166,10 @@ export class TmdbGateway {
     return { data: seeded, source: "archival-seed" };
   }
 
-  private async fetchTmdbJson<T>(path: string, params: Record<string, string | number | undefined> = {}): Promise<T> {
+  private async fetchTmdbJson<T>(
+    path: string,
+    params: Record<string, string | number | undefined> = {}
+  ): Promise<T> {
     const url = new URL(`${TMDB_BASE}${path}`);
     url.searchParams.set("api_key", this.apiKey);
     url.searchParams.set("include_adult", "false");
@@ -229,6 +236,119 @@ export class TmdbGateway {
     };
   }
 
+  /**
+   * Global Releases Dropping Today, This Week & Upcoming Across Any Country or Language.
+   * Zero vote_count floor so brand-new day-and-date releases appear immediately.
+   */
+  async getGlobalDrops(region = "NG", language?: string) {
+    const cleanRegion = region.toUpperCase().slice(0, 2) || "NG";
+    const cleanLang = language?.trim().toLowerCase() || "";
+    const today = isoDaysFromNow(0);
+    const minus14 = isoDaysFromNow(-14);
+    const tomorrow = isoDaysFromNow(1);
+    const plus45 = isoDaysFromNow(45);
+
+    const res = await this.cached(
+      `drops:v2:${cleanRegion}:${cleanLang || "all"}:${today}`,
+      600,
+      21_600,
+      async () => {
+        const baseParams: Record<string, string | number | undefined> = {
+          with_original_language: cleanLang || undefined,
+          region: cleanLang ? undefined : cleanRegion,
+        };
+        const [droppedRes, soonRes] = await Promise.all([
+          this.fetchTmdbJson<{ results: TmdbRawMovie[] }>("/discover/movie", {
+            ...baseParams,
+            "primary_release_date.gte": minus14,
+            "primary_release_date.lte": today,
+            sort_by: "popularity.desc",
+            page: 1,
+          }),
+          this.fetchTmdbJson<{ results: TmdbRawMovie[] }>("/discover/movie", {
+            ...baseParams,
+            "primary_release_date.gte": tomorrow,
+            "primary_release_date.lte": plus45,
+            sort_by: "popularity.desc",
+            page: 1,
+          }),
+        ]);
+
+        let dropped = (droppedRes.results || []).map(normalizeMovieSummary);
+        let soon = (soonRes.results || []).map(normalizeMovieSummary);
+
+        // If a specific country had sparse regional release dates, fall back to global date window
+        if (dropped.length < 4 && !cleanLang) {
+          const globalDrop = await this.fetchTmdbJson<{ results: TmdbRawMovie[] }>("/discover/movie", {
+            "primary_release_date.gte": minus14,
+            "primary_release_date.lte": today,
+            sort_by: "popularity.desc",
+            page: 1,
+          });
+          dropped = (globalDrop.results || []).map(normalizeMovieSummary);
+        }
+        if (soon.length < 4 && !cleanLang) {
+          const globalSoon = await this.fetchTmdbJson<{ results: TmdbRawMovie[] }>("/discover/movie", {
+            "primary_release_date.gte": tomorrow,
+            "primary_release_date.lte": plus45,
+            sort_by: "popularity.desc",
+            page: 1,
+          });
+          soon = (globalSoon.results || []).map(normalizeMovieSummary);
+        }
+
+        // Smaller-volume languages (e.g. Yoruba, Igbo, Swahili) release less often: widen the
+        // window adaptively so the shelf always shows the most recent and next releases.
+        if (cleanLang && dropped.length < 4) {
+          const wideDrop = await this.fetchTmdbJson<{ results: TmdbRawMovie[] }>("/discover/movie", {
+            with_original_language: cleanLang,
+            "primary_release_date.gte": isoDaysFromNow(-120),
+            "primary_release_date.lte": today,
+            sort_by: "primary_release_date.desc",
+            page: 1,
+          });
+          const seen = new Set(dropped.map((m) => m.id));
+          dropped = [
+            ...dropped,
+            ...(wideDrop.results || []).map(normalizeMovieSummary).filter((m) => !seen.has(m.id)),
+          ];
+        }
+        if (cleanLang && soon.length < 4) {
+          const wideSoon = await this.fetchTmdbJson<{ results: TmdbRawMovie[] }>("/discover/movie", {
+            with_original_language: cleanLang,
+            "primary_release_date.gte": tomorrow,
+            "primary_release_date.lte": isoDaysFromNow(180),
+            sort_by: "primary_release_date.asc",
+            page: 1,
+          });
+          const seen = new Set(soon.map((m) => m.id));
+          soon = [
+            ...soon,
+            ...(wideSoon.results || []).map(normalizeMovieSummary).filter((m) => !seen.has(m.id)),
+          ];
+        }
+
+        return {
+          todayIso: today,
+          justDropped: dropped.slice(0, 12),
+          droppingSoon: soon.slice(0, 12),
+        };
+      },
+      () => ({
+        todayIso: today,
+        justDropped: [...ARCHIVAL_FILMS].slice(0, 8),
+        droppingSoon: [...ARCHIVAL_FILMS].slice(8, 16),
+      })
+    );
+
+    return {
+      region: cleanRegion,
+      language: cleanLang || null,
+      source: res.source,
+      ...res.data,
+    };
+  }
+
   async discover(query: DiscoverQuery) {
     const key = `discover:${JSON.stringify(query)}`;
     return this.cached(
@@ -248,6 +368,7 @@ export class TmdbGateway {
           });
           let list = (raw.results || []).map(normalizeMovieSummary);
           if (query.genre) list = list.filter((m) => m.genreIds.includes(query.genre!));
+          if (query.language) list = list.filter((m) => m.originalLanguage === query.language);
           if (query.minRating) list = list.filter((m) => m.voteAverage >= query.minRating!);
           if (query.decade) {
             list = list.filter(
@@ -262,17 +383,43 @@ export class TmdbGateway {
           };
         }
 
+        const isFreshWindow =
+          query.releaseWindow === "today" ||
+          query.releaseWindow === "week" ||
+          query.releaseWindow === "upcoming" ||
+          query.sort === "primary_release_date.desc";
+
         const params: Record<string, string | number | undefined> = {
           sort_by: query.sort,
           page: query.page,
-          "vote_count.gte": query.sort === "vote_average.desc" ? 250 : 40,
+          "vote_count.gte":
+            query.sort === "vote_average.desc"
+              ? 200
+              : isFreshWindow || query.language
+                ? undefined
+                : 10,
           with_genres: query.genre,
+          with_original_language: query.language,
+          region: query.region,
           "vote_average.gte": query.minRating,
         };
-        if (query.decade) {
+
+        if (query.releaseWindow === "today") {
+          params["primary_release_date.gte"] = isoDaysFromNow(-7);
+          params["primary_release_date.lte"] = isoDaysFromNow(0);
+        } else if (query.releaseWindow === "week") {
+          params["primary_release_date.gte"] = isoDaysFromNow(-14);
+          params["primary_release_date.lte"] = isoDaysFromNow(7);
+        } else if (query.releaseWindow === "upcoming") {
+          params["primary_release_date.gte"] = isoDaysFromNow(1);
+          params["primary_release_date.lte"] = isoDaysFromNow(180);
+        } else if (query.decade) {
           params["primary_release_date.gte"] = `${query.decade}-01-01`;
           params["primary_release_date.lte"] = `${query.decade + 9}-12-31`;
+        } else if (query.sort === "primary_release_date.desc") {
+          params["primary_release_date.lte"] = isoDaysFromNow(0);
         }
+
         const raw = await this.fetchTmdbJson<{
           results: TmdbRawMovie[];
           page: number;
@@ -298,6 +445,7 @@ export class TmdbGateway {
           );
         }
         if (query.genre) filtered = filtered.filter((m) => m.genreIds.includes(query.genre!));
+        if (query.language) filtered = filtered.filter((m) => m.originalLanguage === query.language);
         if (query.minRating) filtered = filtered.filter((m) => m.voteAverage >= query.minRating!);
         if (query.decade) {
           filtered = filtered.filter(
@@ -359,6 +507,8 @@ export class TmdbGateway {
               {
                 link?: string;
                 flatrate?: { provider_id: number; provider_name: string; logo_path?: string | null }[];
+                free?: { provider_id: number; provider_name: string; logo_path?: string | null }[];
+                ads?: { provider_id: number; provider_name: string; logo_path?: string | null }[];
                 rent?: { provider_id: number; provider_name: string; logo_path?: string | null }[];
                 buy?: { provider_id: number; provider_name: string; logo_path?: string | null }[];
               }
@@ -399,7 +549,7 @@ export class TmdbGateway {
 
         const videos = (raw.videos?.results || [])
           .filter((v) => v.site === "YouTube" && v.key)
-          .slice(0, 6)
+          .slice(0, 8)
           .map((v) => ({
             id: v.id,
             key: v.key,
@@ -415,8 +565,7 @@ export class TmdbGateway {
           null;
 
         const provMap = raw["watch/providers"]?.results || {};
-        const regRaw = provMap[cleanRegion] || provMap["US"] || null;
-        const usedRegion = provMap[cleanRegion] ? cleanRegion : provMap["US"] ? "US" : cleanRegion;
+        const regRaw = provMap[cleanRegion] || null;
         const mapProv = (
           arr?: { provider_id: number; provider_name: string; logo_path?: string | null }[]
         ) =>
@@ -426,21 +575,58 @@ export class TmdbGateway {
             logoPath: p.logo_path ?? null,
           }));
 
+        const mergeFree = (entry?: {
+          free?: { provider_id: number; provider_name: string; logo_path?: string | null }[];
+          ads?: { provider_id: number; provider_name: string; logo_path?: string | null }[];
+        }) => {
+          const combined = [...(entry?.free || []), ...(entry?.ads || [])];
+          const seen = new Set<number>();
+          return mapProv(
+            combined.filter((p) => {
+              if (seen.has(p.provider_id)) return false;
+              seen.add(p.provider_id);
+              return true;
+            })
+          );
+        };
+
         const providers: RegionalProviders = {
-          region: usedRegion,
+          region: cleanRegion,
           link: regRaw?.link ?? null,
           flatrate: mapProv(regRaw?.flatrate),
+          free: mergeFree(regRaw || undefined),
           rent: mapProv(regRaw?.rent),
           buy: mapProv(regRaw?.buy),
         };
 
-        const radarCodes = Array.from(new Set([cleanRegion, "NG", "US", "GB", "CA", "FR", "ZA"])).slice(0, 6);
-        const providerMatrix: RegionalProviders[] = radarCodes.map((code) => {
+        const allMatrixCodes = Array.from(
+          new Set([
+            cleanRegion,
+            "NG",
+            "US",
+            "GB",
+            "CA",
+            "FR",
+            "ZA",
+            "GH",
+            "KE",
+            "DE",
+            "IN",
+            "JP",
+            "KR",
+            "BR",
+            "AU",
+            ...Object.keys(provMap).slice(0, 12),
+          ])
+        );
+
+        const providerMatrix: RegionalProviders[] = allMatrixCodes.map((code) => {
           const entry = provMap[code];
           return {
             region: code,
             link: entry?.link ?? null,
             flatrate: mapProv(entry?.flatrate),
+            free: mergeFree(entry),
             rent: mapProv(entry?.rent),
             buy: mapProv(entry?.buy),
           };
@@ -512,15 +698,27 @@ export class TmdbGateway {
     const cleanRegion = region.toUpperCase().slice(0, 2) || "NG";
     const home = await this.getHomeFeed(cleanRegion);
     const topPool = home.trending.slice(0, 8);
+    const radarCodes = Array.from(new Set([cleanRegion, "NG", "US", "GB", "CA", "FR", "ZA"])).slice(0, 6);
     const rows = await Promise.all(
       topPool.map(async (m) => {
         try {
           const { detail } = await this.getMovieDetail(m.id, cleanRegion);
+          const sixMatrix = radarCodes.map(
+            (c) =>
+              detail.providerMatrix.find((pm) => pm.region === c) || {
+                region: c,
+                link: null,
+                flatrate: [],
+                free: [],
+                rent: [],
+                buy: [],
+              }
+          );
           return {
             movie: m,
             runtime: detail.runtime,
             director: detail.directors[0]?.name || m.director || "—",
-            matrix: detail.providerMatrix,
+            matrix: sixMatrix,
           };
         } catch {
           return {

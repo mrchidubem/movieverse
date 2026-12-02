@@ -761,3 +761,16 @@ button.mv-backdrop-tag:hover {
     font-weight: 640;
   }
 }
+
+/* phones: the bell is not at the screen's edge, so the panel sits under the header, 12px from both sides */
+@media (max-width: 640px) {
+  .mv-popover {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 72px);
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-height: calc(100dvh - 96px);
+    overflow-y: auto;
+  }
+}

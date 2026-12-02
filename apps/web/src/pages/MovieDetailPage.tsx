@@ -575,7 +575,7 @@ export function MovieDetailPage() {
                   <div className="text-xs" style={{ color: "var(--ink-2)" }}>
                     Not yet listed on digital platforms in {watchRegionName}. Check local cinema showtimes or turn on a release alert.
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto [&>*]:flex-1 sm:[&>*]:flex-none">
                     <a
                       href={cinemaShowtimesUrl(movie.title, watchRegionName)}
                       target="_blank"

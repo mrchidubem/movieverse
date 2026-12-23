@@ -29,7 +29,7 @@
 
 ## Engineering
 
-| | |
+| Promise | How it is kept |
 |:--|:--|
 | **One codebase, two runtimes** | The same Hono API runs on Cloudflare Workers with D1, and on Node 22 with SQLite, behind one database interface. |
 | **The API key stays on the server** | The film catalogue is fetched server-side with two-tier stale-while-revalidate caching, and the default country comes from Cloudflare's edge, not a third-party tracker. |
